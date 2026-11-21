@@ -2,9 +2,11 @@
 
 The "central" color space in this module is RGB, more specifically the sRGB
 color space using D65 as a white point [1]_. sRGB values are gamma-encoded:
-they are a nonlinear function of light intensity. Functions that need linear
-values, such as `rgb2xyz`, decode the gamma first. For a good FAQ on color
-spaces see [2]_.
+they are not proportional to light intensity, but approximately to intensity
+raised to the power 1/2.2. This encoding spaces the values approximately
+evenly in perceived lightness. Functions that need linear values, such as
+`rgb2xyz`, first decode the values: they apply the inverse function. For
+good FAQs on color and gamma see [2]_ and [5]_.
 
 Luminance (Y) is the CIE measure of light intensity, weighted by the spectral
 sensitivity of the eye. It is a weighted sum of linear R, G, and B values.
@@ -54,6 +56,7 @@ References
 .. [2] https://web.archive.org/web/20240109183817/https://poynton.ca/PDFs/ColorFAQ.pdf
 .. [3] https://en.wikipedia.org/wiki/HSL_and_HSV
 .. [4] https://en.wikipedia.org/wiki/CIE_1931_color_space
+.. [5] https://web.archive.org/web/20251115100123/https://poynton.ca/PDFs/GammaFAQ.pdf
 """
 
 from warnings import warn
@@ -972,15 +975,21 @@ def rgb2gray(rgb, *, channel_axis=-1):
         Y′ = 0.2125 R′ + 0.7154 G′ + 0.0721 B′
 
     Most images, including sRGB images, are gamma-encoded: their values are
-    a nonlinear function of light intensity. The weighted sum of
-    gamma-encoded values is luma (Y′), the usual grayscale conversion in
-    image processing. The same weighted sum of linear values is CIE
-    luminance (Y). To compute the luminance of an sRGB image, use
-    ``rgb2xyz(rgb)[..., 1]``.
+    not proportional to light intensity, but approximately to intensity
+    raised to the power 1/2.2 [2]_. The prime symbol (′) marks a
+    gamma-encoded quantity. The weighted sum of gamma-encoded values is luma
+    (Y′), the usual grayscale conversion in image processing. The same
+    weighted sum of linear values, which are proportional to intensity, is
+    CIE luminance (Y). Luma is not luminance. To compute the luminance of an
+    sRGB image, use ``rgb2xyz(rgb)[..., 1]``. For a detailed explanation,
+    see :ref:`sphx_glr_auto_examples_color_exposure_plot_rgb_to_gray.py`.
 
     References
     ----------
-    .. [1] https://web.archive.org/web/20240109183817/https://poynton.ca/PDFs/ColorFAQ.pdf
+    .. [1] Charles Poynton, "Frequently Asked Questions about Color", 1997.
+           https://web.archive.org/web/20240109183817/https://poynton.ca/PDFs/ColorFAQ.pdf
+    .. [2] Charles Poynton, "Frequently Asked Questions about Gamma", 1998.
+           https://web.archive.org/web/20251115100123/https://poynton.ca/PDFs/GammaFAQ.pdf
 
     Examples
     --------

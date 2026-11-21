@@ -1,60 +1,183 @@
 """
-================
-RGB to grayscale
-================
+=====================================
+RGB to grayscale: luma and luminance
+=====================================
 
-This example converts an image with RGB channels into an image with a single
-grayscale channel.
+There are two common ways to convert an RGB image to grayscale:
 
-The value of each grayscale pixel is calculated as the weighted sum of the
-corresponding red, green and blue pixels as::
+- `skimage.color.rgb2gray` computes *luma* (Y′).
+- The Y channel of `skimage.color.rgb2xyz` is *luminance* (Y).
 
-        Y′ = 0.2125 R′ + 0.7154 G′ + 0.0721 B′
+Both are a weighted sum of the red, green, and blue channels, with the same
+weights. They differ in the values that the weights apply to. To understand
+the difference, you must first know how image files encode light.
 
-The weights come from the Rec. 709 primaries, which sRGB also uses. The eye is
-most sensitive to green and least sensitive to blue, so the green weight is the
-largest [1]_.
+Linear light and gamma encoding
+===============================
 
-Most images, including this one, are stored as sRGB. sRGB values are
-gamma-encoded: they are a nonlinear function of light intensity. The primes
-(R′, G′, B′) mark gamma-encoded values. The weighted sum of gamma-encoded
-values is luma (Y′). Luma is the usual grayscale conversion in image
-processing, and `skimage.color.rgb2gray` returns it.
+The *intensity* of light is a physical quantity: the power that a surface
+emits or receives. Intensity values are *linear*: twice the value means twice
+the light.
 
-The same weighted sum of *linear* values is CIE luminance (Y), a measure of
-light intensity. Luminance is not luma. `skimage.color.rgb2xyz` decodes the
-sRGB gamma before it applies the weights, so its Y channel is luminance.
-Luminance is darker than luma in the mid-tones: sRGB mid-gray (0.5, 0.5, 0.5)
-has a luma of 0.5 and a luminance of 0.21.
+Most image files do not store intensity. They store *gamma-encoded* values:
+intensity raised to a power of approximately 1/2.2. This convention has two
+causes [1]_.
 
-References
-----------
-.. [1] Charles Poynton, "Frequently Asked Questions about Color".
-       https://web.archive.org/web/20240109183817/https://poynton.ca/PDFs/ColorFAQ.pdf
+The first cause is the cathode ray tube (CRT) display. A CRT does not produce
+light in proportion to its input voltage. Its light output is approximately
+the voltage raised to the power 2.5. The exponent of this power function is
+called *gamma*. To show an image correctly on a CRT, video cameras applied the
+inverse power to each signal. This step is *gamma correction*.
 
+The second cause is human vision, and it is the reason that gamma encoding is
+still in use. The eye does not respond linearly to intensity. Perceived
+lightness is approximately the cube root of intensity: a surface that
+reflects 18% of the light of white looks approximately half as bright as
+white. By coincidence, this response is approximately the inverse of the CRT
+response. Thus gamma-encoded values are spaced approximately evenly in
+perceived lightness.
+
+This spacing makes efficient use of bits. Vision detects a change of
+approximately 1% in intensity. With linear coding, smooth shading from black
+to white needs approximately 14 bits per channel. With gamma encoding, 8 bits
+are sufficient. If you store linear values in 8 bits, the dark tones show
+visible steps, and the bright tones use more levels than the eye can
+distinguish.
+
+To *decode* gamma-encoded values is to apply the inverse function, which
+gives linear values again. Physical calculations, such as the simulation of
+light or the computation of luminance, need linear values. Calculations that
+relate to perception, such as image compression, usually use gamma-encoded
+values [1]_.
+
+The sRGB standard
+=================
+
+sRGB is the standard color space for computer displays, the web, and most
+digital cameras [3]_. It specifies three things:
+
+- the primaries: the exact colors of the red, green, and blue channels,
+- the white point: D65, which approximates daylight, and
+- the transfer function: the gamma encoding.
+
+The sRGB primaries and white point are the same as those of Rec. 709, the
+standard for high-definition television. The sRGB transfer function is a
+power function with exponent 2.4 and a short linear segment near black. In
+total, it is close to a pure power function with exponent 2.2. To decode an
+sRGB value V in the range [0, 1] to a linear value::
+
+    V_linear = V / 12.92                       if V <= 0.04045
+    V_linear = ((V + 0.055) / 1.055) ** 2.4    otherwise
+
+In the plot below, the left panel shows the sRGB decoding curve. The sRGB
+value 0.5 decodes to the linear value 0.21. Mid-gray in an sRGB file thus
+has approximately one fifth of the intensity of white.
+
+The right panel shows two ramps of 16 gray steps. In the top ramp, the steps
+are equal in sRGB value. In the bottom ramp, the steps are equal in linear
+intensity. The top ramp looks approximately even. The bottom ramp has large
+steps in the dark tones and almost no visible steps in the bright tones.
 """
 
 import matplotlib.pyplot as plt
+import numpy as np
 
 from skimage import data
 from skimage.color import rgb2gray, rgb2xyz
+
+
+def srgb_decode(v):
+    """Convert sRGB values to linear values."""
+    return np.where(v <= 0.04045, v / 12.92, ((v + 0.055) / 1.055) ** 2.4)
+
+
+def srgb_encode(v):
+    """Convert linear values to sRGB values."""
+    return np.where(v <= 0.0031308, 12.92 * v, 1.055 * v ** (1 / 2.4) - 0.055)
+
+
+encoded = np.linspace(0, 1, 256)
+
+fig, (ax_curve, ax_ramp) = plt.subplots(1, 2, figsize=(10, 4))
+
+ax_curve.plot(encoded, srgb_decode(encoded), label="sRGB decoding")
+ax_curve.plot(encoded, encoded, ":", color="gray", label="linear (no encoding)")
+ax_curve.plot([0.5, 0.5, 0], [0, srgb_decode(0.5), srgb_decode(0.5)], "--", color="C1")
+ax_curve.set_xlabel("sRGB value (stored in the file)")
+ax_curve.set_ylabel("linear value (light intensity)")
+ax_curve.set_aspect("equal")
+ax_curve.legend()
+
+steps = np.linspace(0, 1, 16)
+ramps = np.stack([steps, srgb_encode(steps)])
+ax_ramp.imshow(ramps, cmap="gray", vmin=0, vmax=1, aspect="auto")
+ax_ramp.set_yticks([0, 1], ["equal sRGB\nsteps", "equal linear\nsteps"])
+ax_ramp.set_xticks([])
+
+fig.tight_layout()
+
+######################################################################
+# Luma and luminance
+# ==================
+#
+# *Luminance* (Y) is a measure of light intensity, as defined by the
+# Commission Internationale de l'Éclairage (CIE). It weights each wavelength
+# by the sensitivity of the eye. The eye is most sensitive to green and least
+# sensitive to blue. For linear R, G, and B values with the sRGB primaries,
+# luminance is [2]_::
+#
+#     Y = 0.2125 R + 0.7154 G + 0.0721 B
+#
+# *Luma* (Y′) applies the same weights to the gamma-encoded values R′, G′,
+# and B′. The prime symbol marks a gamma-encoded quantity::
+#
+#     Y′ = 0.2125 R′ + 0.7154 G′ + 0.0721 B′
+#
+# Luma is not luminance, but the two terms are often confused [2]_. Luma is
+# the usual grayscale conversion in image processing and video. It is fast,
+# and it is approximately even in perceived lightness, like its input.
+# `skimage.color.rgb2gray` computes luma: it applies the weights to the input
+# values directly. `skimage.color.rgb2xyz` decodes the sRGB input first, so
+# its Y channel is luminance.
+#
+# Luminance is a linear quantity. A display expects gamma-encoded values, so
+# a luminance image that you show directly has mid-tones that are too dark.
+# To compare luminance with luma, encode the luminance with the sRGB transfer
+# function first. For gray pixels, luma and encoded luminance are equal. For
+# colored pixels, luma is darker than encoded luminance. The difference is
+# largest for saturated colors, such as the orange suit and the red stripes of
+# the flag.
 
 original = data.astronaut()
 luma = rgb2gray(original)
 luminance = rgb2xyz(original)[..., 1]
 
-fig, axes = plt.subplots(1, 3, figsize=(12, 4))
+fig, axes = plt.subplots(2, 2, figsize=(8, 8))
 ax = axes.ravel()
 
 ax[0].imshow(original)
-ax[0].set_title("Original")
-ax[1].imshow(luma, cmap=plt.cm.gray, vmin=0, vmax=1)
+ax[0].set_title("Original (sRGB)")
+ax[1].imshow(luma, cmap="gray", vmin=0, vmax=1)
 ax[1].set_title("Luma (rgb2gray)")
-ax[2].imshow(luminance, cmap=plt.cm.gray, vmin=0, vmax=1)
-ax[2].set_title("Luminance (rgb2xyz Y)")
+ax[2].imshow(luminance, cmap="gray", vmin=0, vmax=1)
+ax[2].set_title("Luminance, shown directly")
+ax[3].imshow(srgb_encode(luminance), cmap="gray", vmin=0, vmax=1)
+ax[3].set_title("Luminance, sRGB-encoded")
 
 for a in ax:
     a.set_axis_off()
 
 fig.tight_layout()
 plt.show()
+
+######################################################################
+# References
+# ==========
+#
+# .. [1] Charles Poynton, "Frequently Asked Questions about Gamma", 1998.
+#        https://web.archive.org/web/20251115100123/https://poynton.ca/PDFs/GammaFAQ.pdf
+# .. [2] Charles Poynton, "Frequently Asked Questions about Color", 1997.
+#        https://web.archive.org/web/20240109183817/https://poynton.ca/PDFs/ColorFAQ.pdf
+# .. [3] IEC 61966-2-1:1999, Multimedia systems and equipment - Colour
+#        measurement and management - Part 2-1: Default RGB colour space -
+#        sRGB.
