@@ -1,10 +1,17 @@
 """
 Functions for converting between color spaces.
 
-The "central" color space in this module is RGB, more specifically the linear
-sRGB color space using D65 as a white-point [1]_.  This represents a
-standard monitor (w/o gamma correction). For a good FAQ on color spaces see
-[2]_.
+The "central" color space in this module is RGB, more specifically the sRGB
+color space using D65 as a white point [1]_. sRGB values are gamma-encoded:
+they are a nonlinear function of light intensity. Functions that need linear
+values, such as `rgb2xyz`, decode the gamma first. For a good FAQ on color
+spaces see [2]_.
+
+Luminance (Y) is the CIE measure of light intensity, weighted by the spectral
+sensitivity of the eye. It is a weighted sum of linear R, G, and B values.
+Luma (Y′) is a weighted sum of gamma-encoded R′, G′, and B′ values. Luma is
+not luminance. `rgb2gray` returns luma for gamma-encoded input. The Y channel
+of `rgb2xyz` is luminance.
 
 The API consists of functions to convert to and from RGB as defined above, as
 well as a generic function to convert to and from any supported color space
@@ -45,7 +52,7 @@ Supported color spaces
 References
 ----------
 .. [1] Official specification of sRGB, IEC 61966-2-1:1999.
-.. [2] http://www.poynton.com/ColorFAQ.html
+.. [2] https://web.archive.org/web/20240109183817/https://poynton.ca/PDFs/ColorFAQ.pdf
 .. [3] https://en.wikipedia.org/wiki/HSL_and_HSV
 .. [4] https://en.wikipedia.org/wiki/CIE_1931_color_space
 

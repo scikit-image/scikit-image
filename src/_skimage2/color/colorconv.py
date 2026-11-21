@@ -1,9 +1,16 @@
 """Functions for converting between color spaces.
 
-The "central" color space in this module is RGB, more specifically the linear
-sRGB color space using D65 as a white-point [1]_.  This represents a
-standard monitor (w/o gamma correction). For a good FAQ on color spaces see
-[2]_.
+The "central" color space in this module is RGB, more specifically the sRGB
+color space using D65 as a white point [1]_. sRGB values are gamma-encoded:
+they are a nonlinear function of light intensity. Functions that need linear
+values, such as `rgb2xyz`, decode the gamma first. For a good FAQ on color
+spaces see [2]_.
+
+Luminance (Y) is the CIE measure of light intensity, weighted by the spectral
+sensitivity of the eye. It is a weighted sum of linear R, G, and B values.
+Luma (Y′) is a weighted sum of gamma-encoded R′, G′, and B′ values. Luma is
+not luminance. `rgb2gray` returns luma for gamma-encoded input. The Y channel
+of `rgb2xyz` is luminance.
 
 The API consists of functions to convert to and from RGB as defined above, as
 well as a generic function to convert to and from any supported color space
@@ -44,7 +51,7 @@ Supported color spaces
 References
 ----------
 .. [1] Official specification of sRGB, IEC 61966-2-1:1999.
-.. [2] http://www.poynton.com/ColorFAQ.html
+.. [2] https://web.archive.org/web/20240109183817/https://poynton.ca/PDFs/ColorFAQ.pdf
 .. [3] https://en.wikipedia.org/wiki/HSL_and_HSV
 .. [4] https://en.wikipedia.org/wiki/CIE_1931_color_space
 """
@@ -937,6 +944,9 @@ def rgbcie2rgb(rgbcie, *, channel_axis=-1):
 def rgb2gray(rgb, *, channel_axis=-1):
     """Compute luma (Y′) of an RGB image.
 
+    The function computes a weighted sum of the R, G, and B channels. It
+    does not linearize the input.
+
     Parameters
     ----------
     rgb : (..., C=3, ...) array_like
@@ -956,12 +966,17 @@ def rgb2gray(rgb, *, channel_axis=-1):
 
     Notes
     -----
-    The weights used in this conversion are calibrated for contemporary
-    CRT phosphors::
+    The weights come from the Rec. 709 primaries, which sRGB also uses
+    [1]_::
 
-        Y = 0.2125 R + 0.7154 G + 0.0721 B
+        Y′ = 0.2125 R′ + 0.7154 G′ + 0.0721 B′
 
-    If there is an alpha channel present, it is ignored.
+    Most images, including sRGB images, are gamma-encoded: their values are
+    a nonlinear function of light intensity. The weighted sum of
+    gamma-encoded values is luma (Y′), the usual grayscale conversion in
+    image processing. The same weighted sum of linear values is CIE
+    luminance (Y). To compute the luminance of an sRGB image, use
+    ``rgb2xyz(rgb)[..., 1]``.
 
     References
     ----------
