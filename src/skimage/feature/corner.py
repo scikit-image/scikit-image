@@ -9,7 +9,7 @@ from _skimage2.feature.corner import (
     corner_subpix as corner_subpix,
     hessian_matrix as hessian_matrix,
     hessian_matrix_det as hessian_matrix_det,
-    hessian_matrix_eigvals as hessian_matrix_eigvals,
+    hessian_matrix_eigenvalues as hessian_matrix_eigenvalues,
     shape_index as shape_index,
     structure_tensor as structure_tensor,
     structure_tensor_eigenvalues as structure_tensor_eigenvalues,
@@ -27,7 +27,7 @@ __all__ = [
     'corner_subpix',
     'hessian_matrix',
     'hessian_matrix_det',
-    'hessian_matrix_eigvals',
+    'hessian_matrix_eigenvalues',
     'shape_index',
     'structure_tensor',
     'structure_tensor_eigenvalues',
@@ -38,6 +38,16 @@ import numpy as np
 from _skimage2.feature.corner import corner_peaks as ski2_corner_peaks
 
 from skimage._migration import ski2_migration_decorator
+
+
+@ski2_migration_decorator(
+    """\
+``%(qname_old)s`` is deprecated. Use ``skimage2.feature.hessian_matrix_eigenvalues`` instead.
+""",
+    qname_old='skimage.feature.hessian_matrix_eigvals',
+)
+def hessian_matrix_eigvals(H_elems):
+    return hessian_matrix_eigenvalues(H_elems)
 
 
 @ski2_migration_decorator(

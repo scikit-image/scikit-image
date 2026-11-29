@@ -474,7 +474,7 @@ def inertia_tensor(image, mu=None, *, spacing=None):
     return result
 
 
-def inertia_tensor_eigvals(image, mu=None, T=None, *, spacing=None):
+def inertia_tensor_eigenvalues(image, mu=None, T=None, *, spacing=None):
     """Compute the eigenvalues of the inertia tensor of the image.
 
     The inertia tensor measures covariance of the image intensity along

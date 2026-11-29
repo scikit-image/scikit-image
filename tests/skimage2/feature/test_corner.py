@@ -18,7 +18,7 @@ from _skimage2.feature import (
     corner_subpix,
     hessian_matrix,
     hessian_matrix_det,
-    hessian_matrix_eigvals,
+    hessian_matrix_eigenvalues,
     peak_local_max,
     shape_index,
     structure_tensor,
@@ -339,11 +339,11 @@ def test_structure_tensor_eigenvalues_3d():
 
 
 @pytest.mark.parametrize('dtype', [np.float16, np.float32, np.float64])
-def test_hessian_matrix_eigvals(dtype):
+def test_hessian_matrix_eigenvalues(dtype):
     square = np.zeros((5, 5), dtype=dtype)
     square[2, 2] = 4
     H = hessian_matrix(square, sigma=0.1, order='rc', use_gaussian_derivatives=False)
-    l1, l2 = hessian_matrix_eigvals(H)
+    l1, l2 = hessian_matrix_eigenvalues(H)
     out_dtype = _supported_float_type(dtype)
     assert all(a.dtype == out_dtype for a in (l1, l2))
     assert_almost_equal(
@@ -373,10 +373,10 @@ def test_hessian_matrix_eigvals(dtype):
 
 
 @pytest.mark.parametrize('dtype', [np.float16, np.float32, np.float64])
-def test_hessian_matrix_eigvals_3d(im3d, dtype):
+def test_hessian_matrix_eigenvalues_3d(im3d, dtype):
     im3d = im3d.astype(dtype, copy=False)
     H = hessian_matrix(im3d, use_gaussian_derivatives=False)
-    E = hessian_matrix_eigvals(H)
+    E = hessian_matrix_eigenvalues(H)
     out_dtype = _supported_float_type(dtype)
     assert all(a.dtype == out_dtype for a in E)
 

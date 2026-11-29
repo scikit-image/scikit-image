@@ -68,7 +68,7 @@ def meijering(
         :DOI:`10.1002/cyto.a.20022`
     """
     # Avoid circular import
-    from ..feature.corner import hessian_matrix, hessian_matrix_eigvals
+    from ..feature.corner import hessian_matrix, hessian_matrix_eigenvalues
 
     image = image.astype(_supported_float_type(image.dtype), copy=False)
     if not black_ridges:  # Normalize to black ridges.
@@ -82,7 +82,7 @@ def meijering(
     # from different (sigma) scales
     filtered_max = np.zeros_like(image)
     for sigma in sigmas:  # Filter for all sigmas.
-        eigvals = hessian_matrix_eigvals(
+        eigvals = hessian_matrix_eigenvalues(
             hessian_matrix(
                 image, sigma, mode=mode, cval=cval, use_gaussian_derivatives=True
             )
@@ -149,7 +149,7 @@ def sato(image, sigmas=range(1, 10, 2), black_ridges=True, mode='reflect', cval=
         :DOI:`10.1016/S1361-8415(98)80009-1`
     """
     # Avoid circular import
-    from ..feature.corner import hessian_matrix, hessian_matrix_eigvals
+    from ..feature.corner import hessian_matrix, hessian_matrix_eigenvalues
 
     check_nD(image, [2, 3])  # Check image dimensions.
     image = image.astype(_supported_float_type(image.dtype), copy=False)
@@ -160,7 +160,7 @@ def sato(image, sigmas=range(1, 10, 2), black_ridges=True, mode='reflect', cval=
     # from different (sigma) scales
     filtered_max = np.zeros_like(image)
     for sigma in sigmas:  # Filter for all sigmas.
-        eigvals = hessian_matrix_eigvals(
+        eigvals = hessian_matrix_eigenvalues(
             hessian_matrix(
                 image, sigma, mode=mode, cval=cval, use_gaussian_derivatives=True
             )
@@ -265,7 +265,7 @@ def frangi(
     .. [3] Ellis, D. G.: https://github.com/ellisdg/frangi3d/tree/master/frangi
     """
     # Avoid circular import
-    from ..feature.corner import hessian_matrix, hessian_matrix_eigvals
+    from ..feature.corner import hessian_matrix, hessian_matrix_eigenvalues
 
     if scale_range is not None and scale_step is not None:
         warn(
@@ -284,7 +284,7 @@ def frangi(
     # from different (sigma) scales
     filtered_max = np.zeros_like(image)
     for sigma in sigmas:  # Filter for all sigmas.
-        eigvals = hessian_matrix_eigvals(
+        eigvals = hessian_matrix_eigenvalues(
             hessian_matrix(
                 image, sigma, mode=mode, cval=cval, use_gaussian_derivatives=True
             )

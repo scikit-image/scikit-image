@@ -485,7 +485,7 @@ def structure_tensor_eigenvalues(A_elems):
     return _symmetric_compute_eigenvalues(A_elems)
 
 
-def hessian_matrix_eigvals(H_elems):
+def hessian_matrix_eigenvalues(H_elems):
     """Compute eigenvalues of Hessian matrix.
 
     Parameters
@@ -503,12 +503,12 @@ def hessian_matrix_eigvals(H_elems):
 
     Examples
     --------
-    >>> from _skimage2.feature import hessian_matrix, hessian_matrix_eigvals
+    >>> from _skimage2.feature import hessian_matrix, hessian_matrix_eigenvalues
     >>> square = np.zeros((5, 5))
     >>> square[2, 2] = 4
     >>> H_elems = hessian_matrix(square, sigma=0.1, order='rc',
     ...                          use_gaussian_derivatives=False)
-    >>> hessian_matrix_eigvals(H_elems)[0]
+    >>> hessian_matrix_eigenvalues(H_elems)[0]
     array([[ 0.,  0.,  2.,  0.,  0.],
            [ 0.,  1.,  0.,  1.,  0.],
            [ 2.,  0., -2.,  0.,  2.],
@@ -592,7 +592,7 @@ def shape_index(image, sigma=1, mode='constant', cval=0):
         order='rc',
         use_gaussian_derivatives=False,
     )
-    l1, l2 = hessian_matrix_eigvals(H)
+    l1, l2 = hessian_matrix_eigenvalues(H)
 
     # don't warn on divide by 0 as occurs in the docstring example
     with np.errstate(divide='ignore', invalid='ignore'):

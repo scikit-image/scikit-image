@@ -53,7 +53,7 @@ PROPS = {
     'HuMoments': 'moments_hu',
     'Image': 'image',
     'InertiaTensor': 'inertia_tensor',
-    'InertiaTensorEigvals': 'inertia_tensor_eigvals',
+    'InertiaTensorEigvals': 'inertia_tensor_eigenvalues',
     'IntensityImage': 'image_intensity',
     'intensity_image': 'image_intensity',
     'Label': 'label',
@@ -118,7 +118,7 @@ COL_DTYPES = {
     'image_filled': object,
     'image_intensity': object,
     'inertia_tensor': float,
-    'inertia_tensor_eigvals': float,
+    'inertia_tensor_eigenvalues': float,
     'intensity_max': float,
     'intensity_mean': float,
     'intensity_median': float,
@@ -259,12 +259,12 @@ def only2d(method):
     return func2d
 
 
-def _inertia_eigvals_to_axes_lengths_3D(inertia_tensor_eigvals):
+def _inertia_eigvals_to_axes_lengths_3D(inertia_tensor_eigenvalues):
     """Compute ellipsoid axis lengths from inertia tensor eigenvalues.
 
     Parameters
     ----------
-    inertia_tensor_eigvals : Sequence of float
+    inertia_tensor_eigenvalues : Sequence of float
         A sequence of 3 floating point eigenvalues, sorted in descending order.
 
     Returns
@@ -296,7 +296,9 @@ def _inertia_eigvals_to_axes_lengths_3D(inertia_tensor_eigvals):
     """
     axis_lengths = []
     for ax in range(2, -1, -1):
-        w = sum(v * -1 if i == ax else v for i, v in enumerate(inertia_tensor_eigvals))
+        w = sum(
+            v * -1 if i == ax else v for i, v in enumerate(inertia_tensor_eigenvalues)
+        )
         w = max(0, w)  # numerical errors can lead to small negative values
         axis_lengths.append(sqrt(10 * w))
     return axis_lengths
@@ -505,7 +507,7 @@ class RegionProperties:
     @property
     @only2d
     def eccentricity(self):
-        l1, l2 = self.inertia_tensor_eigvals
+        l1, l2 = self.inertia_tensor_eigenvalues
         if l1 == 0:
             return 0
         return sqrt(1 - l2 / l1)
@@ -563,8 +565,8 @@ class RegionProperties:
 
     @property
     @_cached
-    def inertia_tensor_eigvals(self):
-        return _moments.inertia_tensor_eigvals(self.image, T=self.inertia_tensor)
+    def inertia_tensor_eigenvalues(self):
+        return _moments.inertia_tensor_eigenvalues(self.image, T=self.inertia_tensor)
 
     @property
     @_cached
@@ -619,11 +621,11 @@ class RegionProperties:
     @property
     def axis_major_length(self):
         if self._ndim == 2:
-            l1 = self.inertia_tensor_eigvals[0]
+            l1 = self.inertia_tensor_eigenvalues[0]
             return 4 * sqrt(l1)
         elif self._ndim == 3:
             # equivalent to _inertia_eigvals_to_axes_lengths_3D(ev)[0]
-            ev = self.inertia_tensor_eigvals
+            ev = self.inertia_tensor_eigenvalues
             l2 = 10 * (ev[0] + ev[1] - ev[2])
             return sqrt(max(0, l2))
         else:
@@ -632,11 +634,11 @@ class RegionProperties:
     @property
     def axis_minor_length(self):
         if self._ndim == 2:
-            l2 = self.inertia_tensor_eigvals[-1]
+            l2 = self.inertia_tensor_eigenvalues[-1]
             return 4 * sqrt(l2)
         elif self._ndim == 3:
             # equivalent to _inertia_eigvals_to_axes_lengths_3D(ev)[-1]
-            ev = self.inertia_tensor_eigvals
+            ev = self.inertia_tensor_eigenvalues
             l2 = 10 * (-ev[0] + ev[1] + ev[2])
             # numerical errors can lead to small negative values
             return sqrt(max(0, l2))
@@ -841,68 +843,68 @@ _RegionProperties = RegionProperties
 def _props_to_dict(regions, properties=('label', 'bbox'), separator='-'):
     """Convert image region properties list into a column dictionary.
 
-    Parameters
-    ----------
-    regions : list of RegionProperties
-        List of RegionProperties objects as returned by :func:`regionprops`.
-    properties : tuple or list of str, optional
-        Properties that will be included in the resulting dictionary
-        For a list of available properties, please see :func:`regionprops`.
-        Users should remember to add "label" to keep track of region
-        identities.
-    separator : str, optional
-        For non-scalar properties not listed in OBJECT_COLUMNS, each element
-        will appear in its own column, with the index of that element separated
-        from the property name by this separator. For example, the inertia
-        tensor of a 2D region will appear in four columns:
-        ``inertia_tensor-0-0``, ``inertia_tensor-0-1``, ``inertia_tensor-1-0``,
-        and ``inertia_tensor-1-1`` (where the separator is ``-``).
+        Parameters
+        ----------
+        regions : list of RegionProperties
+            List of RegionProperties objects as returned by :func:`regionprops`.
+        properties : tuple or list of str, optional
+            Properties that will be included in the resulting dictionary
+            For a list of available properties, please see :func:`regionprops`.
+            Users should remember to add "label" to keep track of region
+            identities.
+        separator : str, optional
+            For non-scalar properties not listed in OBJECT_COLUMNS, each element
+            will appear in its own column, with the index of that element separated
+            from the property name by this separator. For example, the inertia
+            tensor of a 2D region will appear in four columns:
+            ``inertia_tensor-0-0``, ``inertia_tensor-0-1``, ``inertia_tensor-1-0``,
+            and ``inertia_tensor-1-1`` (where the separator is ``-``).
 
-        Object columns are those that cannot be split in this way because the
-        number of columns would change depending on the object. For example,
-        ``image`` and ``coords``.
+            Object columns are those that cannot be split in this way because the
+            number of columns would change depending on the object. For example,
+            ``image`` and ``coords``.
 
-    Returns
-    -------
-    out_dict : dict
-        Dictionary mapping property names to an array of values of that
-        property, one value per region. This dictionary can be used as input to
-        pandas ``DataFrame`` to map property names to columns in the frame and
-        regions to rows.
+        Returns
+        -------
+        out_dict : dict
+            Dictionary mapping property names to an array of values of that
+            property, one value per region. This dictionary can be used as input to
+            pandas ``DataFrame`` to map property names to columns in the frame and
+            regions to rows.
 
-    Notes
-    -----
-    Each column contains either a scalar property, an object property, or an
-    element in a multidimensional array.
+        Notes
+        -----
+        Each column contains either a scalar property, an object property, or an
+        element in a multidimensional array.
 
-    Properties with scalar values for each region, such as "eccentricity", will
-    appear as a float or int array with that property name as key.
+        Properties with scalar values for each region, such as "eccentricity", will
+        appear as a float or int array with that property name as key.
 
-    Multidimensional properties *of fixed size* for a given image dimension,
-    such as "centroid" (every centroid will have three elements in a 3D image,
-    no matter the region size), will be split into that many columns, with the
-    name {property_name}{separator}{element_num} (for 1D properties),
-    {property_name}{separator}{elem_num0}{separator}{elem_num1} (for 2D
-    properties), and so on.
+        Multidimensional properties *of fixed size* for a given image dimension,
+        such as "centroid" (every centroid will have three elements in a 3D image,
+        no matter the region size), will be split into that many columns, with the
+        name {property_name}{separator}{element_num} (for 1D properties),
+        {property_name}{separator}{elem_num0}{separator}{elem_num1} (for 2D
+        properties), and so on.
 
-    For multidimensional properties that don't have a fixed size, such as
-    "image" (the image of a region varies in size depending on the region
-    size), an object array will be used, with the corresponding property name
-    as the key.
+        For multidimensional properties that don't have a fixed size, such as
+        "image" (the image of a region varies in size depending on the region
+        size), an object array will be used, with the corresponding property name
+        as the key.
 
-    Examples
-    --------
-    >>> from _skimage2 import data, util, measure
-    >>> image = data.coins()
-    >>> label_image = measure.label(image > 110, connectivity=image.ndim)
-    >>> proplist = measure.regionprops(label_image, image)
+        Examples
+        --------
+        >>> from _skimage2 import data, util, measure
+        >>> image = data.coins()
+        >>> label_image = measure.label(image > 110, connectivity=image.ndim)
+        >>> proplist = measure.regionprops(label_image, image)
     >>> props = _props_to_dict(proplist, properties=['label', 'inertia_tensor',
-    ...                                              'inertia_tensor_eigvals'])
+    ...                                              'inertia_tensor_eigenvalues'])
     >>> props  # doctest: +ELLIPSIS +SKIP
     {'label': array([ 1,  2, ...]), ...
      'inertia_tensor-0-0': array([  4.012...e+03,   8.51..., ...]), ...
      ...,
-     'inertia_tensor_eigvals-1': array([  2.67...e+02,   2.83..., ...])}
+     'inertia_tensor_eigenvalues-1': array([  2.67...e+02,   2.83..., ...])}
 
     The resulting dictionary can be directly passed to pandas, if installed, to
     obtain a clean DataFrame:
@@ -910,7 +912,7 @@ def _props_to_dict(regions, properties=('label', 'bbox'), separator='-'):
     >>> import pandas as pd  # doctest: +SKIP
     >>> data = pd.DataFrame(props)  # doctest: +SKIP
     >>> data.head()  # doctest: +SKIP
-       label  inertia_tensor-0-0  ...  inertia_tensor_eigvals-1
+       label  inertia_tensor-0-0  ...  inertia_tensor_eigenvalues-1
     0      1         4012.909888  ...                267.065503
     1      2            8.514739  ...                  2.834806
     2      3            0.666667  ...                  0.000000
@@ -983,111 +985,111 @@ def regionprops_table(
 ):
     """Compute region properties and return them as a pandas-compatible table.
 
-    The return value is a dictionary mapping property names to value arrays.
-    This dictionary can be used as input to ``pandas.DataFrame`` to result in
-    a "tidy" [1]_ table with one region per row and one property per column.
+        The return value is a dictionary mapping property names to value arrays.
+        This dictionary can be used as input to ``pandas.DataFrame`` to result in
+        a "tidy" [1]_ table with one region per row and one property per column.
 
-    Use this function typically when you want to do downstream data analysis,
-    or save region data to disk in a structured way. One downside of this
-    function is that it breaks multi-dimensional properties into independent
-    columns; for example, the region centroids of a 3D image end up in three
-    different columns, one per dimension. If you need to do complex
-    computations with the region properties, using
-    :func:`skimage.measure.regionprops` might be more fitting.
+        Use this function typically when you want to do downstream data analysis,
+        or save region data to disk in a structured way. One downside of this
+        function is that it breaks multi-dimensional properties into independent
+        columns; for example, the region centroids of a 3D image end up in three
+        different columns, one per dimension. If you need to do complex
+        computations with the region properties, using
+        :func:`skimage.measure.regionprops` might be more fitting.
 
-    .. versionadded:: 0.16
+        .. versionadded:: 0.16
 
-    Parameters
-    ----------
-    label_image : ndarray of shape (M, N[, P])
-        Label image. Labels with value 0 are ignored.
-    intensity_image : (M, N[, P][, C]) ndarray, optional
-        Intensity (input) image of same shape as label image, plus
-        optionally an extra dimension for multichannel data. The channel dimension,
-        if present, must be the last axis. Default is None.
+        Parameters
+        ----------
+        label_image : ndarray of shape (M, N[, P])
+            Label image. Labels with value 0 are ignored.
+        intensity_image : (M, N[, P][, C]) ndarray, optional
+            Intensity (input) image of same shape as label image, plus
+            optionally an extra dimension for multichannel data. The channel dimension,
+            if present, must be the last axis. Default is None.
 
-        .. versionchanged:: 0.18.0
-            The ability to provide an extra dimension for channels was added.
-    properties : tuple or list of str, optional
-        Properties that will be included in the resulting dictionary
-        For a list of available properties, please see :func:`regionprops`.
-        Users should remember to add "label" to keep track of region
-        identities.
-    cache : bool, optional
-        Determine whether to cache calculated properties. The computation is
-        much faster for cached properties, whereas the memory consumption
-        increases.
-    separator : str, optional
-        For non-scalar properties not listed in OBJECT_COLUMNS, each element
-        will appear in its own column, with the index of that element separated
-        from the property name by this separator. For example, the inertia
-        tensor of a 2D region will appear in four columns:
-        ``inertia_tensor-0-0``, ``inertia_tensor-0-1``, ``inertia_tensor-1-0``,
-        and ``inertia_tensor-1-1`` (where the separator is ``-``).
+            .. versionchanged:: 0.18.0
+                The ability to provide an extra dimension for channels was added.
+        properties : tuple or list of str, optional
+            Properties that will be included in the resulting dictionary
+            For a list of available properties, please see :func:`regionprops`.
+            Users should remember to add "label" to keep track of region
+            identities.
+        cache : bool, optional
+            Determine whether to cache calculated properties. The computation is
+            much faster for cached properties, whereas the memory consumption
+            increases.
+        separator : str, optional
+            For non-scalar properties not listed in OBJECT_COLUMNS, each element
+            will appear in its own column, with the index of that element separated
+            from the property name by this separator. For example, the inertia
+            tensor of a 2D region will appear in four columns:
+            ``inertia_tensor-0-0``, ``inertia_tensor-0-1``, ``inertia_tensor-1-0``,
+            and ``inertia_tensor-1-1`` (where the separator is ``-``).
 
-        Object columns are those that cannot be split in this way because the
-        number of columns would change depending on the object. For example,
-        ``image`` and ``coords``.
-    extra_properties : iterable of callables
-        Add extra property computation functions that are not included with
-        skimage. The name of the property is derived from the function name,
-        the dtype is inferred by calling the function on a small sample.
-        If the name of an extra property clashes with the name of an existing
-        property the extra property will not be visible and a UserWarning is
-        issued. A property computation function must take a region mask as its
-        first argument. If the property requires an intensity image, it must
-        accept the intensity image as the second argument.
-    spacing : tuple of float, shape (ndim,)
-        The pixel spacing along each axis of the image.
+            Object columns are those that cannot be split in this way because the
+            number of columns would change depending on the object. For example,
+            ``image`` and ``coords``.
+        extra_properties : iterable of callables
+            Add extra property computation functions that are not included with
+            skimage. The name of the property is derived from the function name,
+            the dtype is inferred by calling the function on a small sample.
+            If the name of an extra property clashes with the name of an existing
+            property the extra property will not be visible and a UserWarning is
+            issued. A property computation function must take a region mask as its
+            first argument. If the property requires an intensity image, it must
+            accept the intensity image as the second argument.
+        spacing : tuple of float, shape (ndim,)
+            The pixel spacing along each axis of the image.
 
-    Returns
-    -------
-    out_dict : dict
-        Dictionary mapping property names to an array of values of that
-        property, one value per region. This dictionary can be used as input to
-        pandas ``DataFrame`` to map property names to columns in the frame and
-        regions to rows. If the image has no regions,
-        the arrays will have length 0, but the correct type.
+        Returns
+        -------
+        out_dict : dict
+            Dictionary mapping property names to an array of values of that
+            property, one value per region. This dictionary can be used as input to
+            pandas ``DataFrame`` to map property names to columns in the frame and
+            regions to rows. If the image has no regions,
+            the arrays will have length 0, but the correct type.
 
-    Notes
-    -----
-    Each column contains either a scalar property, an object property, or an
-    element in a multidimensional array.
+        Notes
+        -----
+        Each column contains either a scalar property, an object property, or an
+        element in a multidimensional array.
 
-    Properties with scalar values for each region, such as "eccentricity", will
-    appear as a float or int array with that property name as key.
+        Properties with scalar values for each region, such as "eccentricity", will
+        appear as a float or int array with that property name as key.
 
-    Multidimensional properties *of fixed size* for a given image dimension,
-    such as "centroid" (every centroid will have three elements in a 3D image,
-    no matter the region size), will be split into that many columns, with the
-    name {property_name}{separator}{element_num} (for 1D properties),
-    {property_name}{separator}{elem_num0}{separator}{elem_num1} (for 2D
-    properties), and so on.
+        Multidimensional properties *of fixed size* for a given image dimension,
+        such as "centroid" (every centroid will have three elements in a 3D image,
+        no matter the region size), will be split into that many columns, with the
+        name {property_name}{separator}{element_num} (for 1D properties),
+        {property_name}{separator}{elem_num0}{separator}{elem_num1} (for 2D
+        properties), and so on.
 
-    For multidimensional properties that don't have a fixed size, such as
-    "image" (the image of a region varies in size depending on the region
-    size), an object array will be used, with the corresponding property name
-    as the key.
+        For multidimensional properties that don't have a fixed size, such as
+        "image" (the image of a region varies in size depending on the region
+        size), an object array will be used, with the corresponding property name
+        as the key.
 
-    References
-    ----------
-    .. [1] Wickham, H (2014) "Tidy Data" Journal of Statistical Software,
-           59(10), 1–23. https://doi.org/10.18637/jss.v059.i10
-           https://vita.had.co.nz/papers/tidy-data.pdf
+        References
+        ----------
+        .. [1] Wickham, H (2014) "Tidy Data" Journal of Statistical Software,
+               59(10), 1–23. https://doi.org/10.18637/jss.v059.i10
+               https://vita.had.co.nz/papers/tidy-data.pdf
 
-    Examples
-    --------
-    >>> from _skimage2 import data, util, measure
-    >>> image = data.coins()
-    >>> label_image = measure.label(image > 110, connectivity=image.ndim)
+        Examples
+        --------
+        >>> from _skimage2 import data, util, measure
+        >>> image = data.coins()
+        >>> label_image = measure.label(image > 110, connectivity=image.ndim)
     >>> props = measure.regionprops_table(label_image, image,
     ...                           properties=['label', 'inertia_tensor',
-    ...                                       'inertia_tensor_eigvals'])
+    ...                                       'inertia_tensor_eigenvalues'])
     >>> props  # doctest: +ELLIPSIS +SKIP
     {'label': array([ 1,  2, ...]), ...
      'inertia_tensor-0-0': array([  4.012...e+03,   8.51..., ...]), ...
      ...,
-     'inertia_tensor_eigvals-1': array([  2.67...e+02,   2.83..., ...])}
+     'inertia_tensor_eigenvalues-1': array([  2.67...e+02,   2.83..., ...])}
 
     The resulting dictionary can be directly passed to pandas, if installed, to
     obtain a clean DataFrame:
@@ -1095,38 +1097,38 @@ def regionprops_table(
     >>> import pandas as pd  # doctest: +SKIP
     >>> data = pd.DataFrame(props)  # doctest: +SKIP
     >>> data.head()  # doctest: +SKIP
-       label  inertia_tensor-0-0  ...  inertia_tensor_eigvals-1
+       label  inertia_tensor-0-0  ...  inertia_tensor_eigenvalues-1
     0      1         4012.909888  ...                267.065503
     1      2            8.514739  ...                  2.834806
     2      3            0.666667  ...                  0.000000
     3      4            0.000000  ...                  0.000000
     4      5            0.222222  ...                  0.111111
 
-    [5 rows x 7 columns]
+        [5 rows x 7 columns]
 
-    If we want to measure a feature that does not come as a built-in
-    property, we can define custom functions and pass them as
-    ``extra_properties``. For example, we can create a custom function
-    that measures the intensity quartiles in a region:
+        If we want to measure a feature that does not come as a built-in
+        property, we can define custom functions and pass them as
+        ``extra_properties``. For example, we can create a custom function
+        that measures the intensity quartiles in a region:
 
-    >>> from _skimage2 import data, util, measure
-    >>> import numpy as np
-    >>> def quartiles(regionmask, intensity):
-    ...     return np.percentile(intensity[regionmask], q=(25, 50, 75))
-    >>>
-    >>> image = data.coins()
-    >>> label_image = measure.label(image > 110, connectivity=image.ndim)
-    >>> props = measure.regionprops_table(label_image, intensity_image=image,
-    ...                                   properties=('label',),
-    ...                                   extra_properties=(quartiles,))
-    >>> import pandas as pd # doctest: +SKIP
-    >>> pd.DataFrame(props).head() # doctest: +SKIP
-           label  quartiles-0  quartiles-1  quartiles-2
-    0      1       117.00        123.0        130.0
-    1      2       111.25        112.0        114.0
-    2      3       111.00        111.0        111.0
-    3      4       111.00        111.5        112.5
-    4      5       112.50        113.0        114.0
+        >>> from _skimage2 import data, util, measure
+        >>> import numpy as np
+        >>> def quartiles(regionmask, intensity):
+        ...     return np.percentile(intensity[regionmask], q=(25, 50, 75))
+        >>>
+        >>> image = data.coins()
+        >>> label_image = measure.label(image > 110, connectivity=image.ndim)
+        >>> props = measure.regionprops_table(label_image, intensity_image=image,
+        ...                                   properties=('label',),
+        ...                                   extra_properties=(quartiles,))
+        >>> import pandas as pd # doctest: +SKIP
+        >>> pd.DataFrame(props).head() # doctest: +SKIP
+               label  quartiles-0  quartiles-1  quartiles-2
+        0      1       117.00        123.0        130.0
+        1      2       111.25        112.0        114.0
+        2      3       111.00        111.0        111.0
+        3      4       111.00        111.5        112.5
+        4      5       112.50        113.0        114.0
 
     """
     regions = regionprops(
@@ -1291,7 +1293,7 @@ def regionprops(
         Intensity image sliced by bounding box.
     **inertia_tensor** : ndarray
         Inertia tensor of the region for the rotation around its mass.
-    **inertia_tensor_eigvals** : tuple
+    **inertia_tensor_eigenvalues** : tuple
         The eigenvalues of the inertia tensor in decreasing order.
     **intensity_max** : float
         Value of greatest intensity in the region.
