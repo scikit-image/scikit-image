@@ -1,12 +1,13 @@
-import pathlib
-import warnings
+from pathlib import Path
 
 import numpy as np
+import imageio.v3 as iio
 
-from _skimage2._shared.utils import warn, deprecate_parameter, DEPRECATED
+from .._shared._warnings import warn_external
 from ..exposure import is_low_contrast
 from ..color.colorconv import rgb2gray, rgba2rgb
-from ..io.manage_plugins import call_plugin, _hide_plugin_deprecation_warnings
+from ..util import img_as_uint
+from .collection import ImageCollection
 from .util import file_or_url_context
 
 __all__ = [
@@ -16,22 +17,7 @@ __all__ = [
 ]
 
 
-_remove_plugin_param_template = (
-    "The plugin infrastructure in `_skimage2.io` and the parameter "
-    "`{deprecated_name}` are deprecated since version {deprecated_version} and "
-    "will be removed in {changed_version} (or later). To avoid this warning, "
-    "please do not use the parameter `{deprecated_name}`. Instead, use `imageio` "
-    "or other I/O packages directly. See also `{func_name}`."
-)
-
-
-@deprecate_parameter(
-    "plugin",
-    start_version="0.25",
-    stop_version="0.27",
-    template=_remove_plugin_param_template,
-)
-def imread(fname, as_gray=False, plugin=DEPRECATED, **plugin_args):
+def imread(fname, *, as_gray=False):
     """Load an image from file.
 
     Parameters
@@ -42,11 +28,6 @@ def imread(fname, as_gray=False, plugin=DEPRECATED, **plugin_args):
         If True, convert color images to gray-scale (64-bit floats).
         Images that are already in gray-scale format are not converted.
 
-    Other Parameters
-    ----------------
-    plugin_args : DEPRECATED
-        The plugin infrastructure is deprecated.
-
     Returns
     -------
     img_array : ndarray
@@ -54,28 +35,23 @@ def imread(fname, as_gray=False, plugin=DEPRECATED, **plugin_args):
         third dimension, such that a gray-image is MxN, an
         RGB-image MxNx3 and an RGBA-image MxNx4.
 
-    """
-    if plugin is DEPRECATED:
-        plugin = None
-    if plugin_args:
-        msg = (
-            "The plugin infrastructure in `_skimage2.io` is deprecated since "
-            "version 0.25 and will be removed in 0.27 (or later). To avoid "
-            "this warning, please do not pass additional keyword arguments "
-            "for plugins (`**plugin_args`). Instead, use `imageio` or other "
-            "I/O packages directly. See also `_skimage2.io.imread`."
-        )
-        warnings.warn(msg, category=FutureWarning, stacklevel=3)
+    See Also
+    --------
+    skimage.io.imread_collection
+    skimage.io.ImageCollection
 
-    if isinstance(fname, pathlib.Path):
+    Notes
+    -----
+    This function wraps :func:`imageio.v3.imread`. Use the wrapped function
+    directly if you need to pass additional parameters.
+    """
+    if isinstance(fname, Path):
         fname = str(fname.resolve())
 
-    if plugin is None and hasattr(fname, 'lower'):
-        if fname.lower().endswith(('.tiff', '.tif')):
-            plugin = 'tifffile'
-
-    with file_or_url_context(fname) as fname, _hide_plugin_deprecation_warnings():
-        img = call_plugin('imread', fname, plugin=plugin, **plugin_args)
+    with file_or_url_context(fname) as fname:
+        img = np.asarray(iio.imread(fname))
+        if not img.flags['WRITEABLE']:
+            img = img.copy()
 
     if not hasattr(img, 'ndim'):
         return img
@@ -93,24 +69,15 @@ def imread(fname, as_gray=False, plugin=DEPRECATED, **plugin_args):
     return img
 
 
-@deprecate_parameter(
-    "plugin",
-    start_version="0.25",
-    stop_version="0.27",
-    template=_remove_plugin_param_template,
-)
-def imread_collection(
-    load_pattern, conserve_memory=True, plugin=DEPRECATED, **plugin_args
-):
+def imread_collection(load_pattern, conserve_memory=True):
     """
     Load a collection of images.
 
     Parameters
     ----------
     load_pattern : str or list
-        List of objects to load. These are usually filenames, but may
-        vary depending on the currently active plugin. See :class:`ImageCollection`
-        for the default behaviour of this parameter.
+        Pattern string or list of strings to load. The filename path can be
+        absolute or relative. See :class:`ImageCollection` for more.
     conserve_memory : bool, optional
         If True, never keep more than one in memory at a specific
         time.  Otherwise, images will be cached once they are loaded.
@@ -120,40 +87,23 @@ def imread_collection(
     ic : :class:`~.ImageCollection`
         Collection of images.
 
-    Other Parameters
-    ----------------
-    plugin_args : DEPRECATED
-        The plugin infrastructure is deprecated.
+    See Also
+    --------
+    skimage.io.ImageCollection
+        The class, wrapped by this function.
 
+    Notes
+    -----
+    This function wraps :class:`skimage2.io.ImageCollection` and
+    :func:`imageio.v3.imread`. Use the wrapped objects directly if you need to
+    control additional parameters.
     """
-    if plugin is DEPRECATED:
-        plugin = None
-    if plugin_args:
-        msg = (
-            "The plugin infrastructure in `_skimage2.io` is deprecated since "
-            "version 0.25 and will be removed in 0.27 (or later). To avoid "
-            "this warning, please do not pass additional keyword arguments "
-            "for plugins (`**plugin_args`). Instead, use `imageio` or other "
-            "I/O packages directly. See also `_skimage2.io.imread_collection`."
-        )
-        warnings.warn(msg, category=FutureWarning, stacklevel=3)
-    with _hide_plugin_deprecation_warnings():
-        return call_plugin(
-            'imread_collection',
-            load_pattern,
-            conserve_memory,
-            plugin=plugin,
-            **plugin_args,
-        )
+    return ImageCollection(
+        load_pattern, conserve_memory=conserve_memory, load_func=iio.imread
+    )
 
 
-@deprecate_parameter(
-    "plugin",
-    start_version="0.25",
-    stop_version="0.27",
-    template=_remove_plugin_param_template,
-)
-def imsave(fname, arr, plugin=DEPRECATED, *, check_contrast=True, **plugin_args):
+def imsave(fname, arr, *, check_contrast=True):
     """Save an image to file.
 
     Parameters
@@ -165,38 +115,28 @@ def imsave(fname, arr, plugin=DEPRECATED, *, check_contrast=True, **plugin_args)
     check_contrast : bool, optional
         Check for low contrast and print warning (default: True).
 
-    Other Parameters
-    ----------------
-    plugin_args : DEPRECATED
-        The plugin infrastructure is deprecated.
+    Notes
+    -----
+    This function wraps :func:`imageio.v3.imwrite`. Use the wrapped function
+    directly if you need to pass additional parameters.
     """
-    if plugin is DEPRECATED:
-        plugin = None
-    if plugin_args:
-        msg = (
-            "The plugin infrastructure in `_skimage2.io` is deprecated since "
-            "version 0.25 and will be removed in 0.27 (or later). To avoid "
-            "this warning, please do not pass additional keyword arguments "
-            "for plugins (`**plugin_args`). Instead, use `imageio` or other "
-            "I/O packages directly. See also `_skimage2.io.imsave`."
-        )
-        warnings.warn(msg, category=FutureWarning, stacklevel=3)
+    file_path = Path(fname).resolve()
 
-    if isinstance(fname, pathlib.Path):
-        fname = str(fname.resolve())
-    if plugin is None and hasattr(fname, 'lower'):
-        if fname.lower().endswith(('.tiff', '.tif')):
-            plugin = 'tifffile'
+    is_png = file_path.suffix.lower() == ".png"
+    if np.issubdtype(arr.dtype, np.floating) and is_png:
+        warn_external(
+            f"Can't save floating array to PNG, converting to unsigned integer"
+        )
+        arr = img_as_uint(arr)
+
     if arr.dtype == bool:
-        warn(
+        warn_external(
             f'{fname} is a boolean image: setting True to 255 and False to 0. '
             'To silence this warning, please convert the image using '
             'img_as_ubyte.',
-            stacklevel=3,
         )
         arr = arr.astype('uint8') * 255
     if check_contrast and is_low_contrast(arr):
-        warn(f'{fname} is a low contrast image')
+        warn_external(f'{fname} is a low contrast image')
 
-    with _hide_plugin_deprecation_warnings():
-        return call_plugin('imsave', fname, arr, plugin=plugin, **plugin_args)
+    iio.imwrite(fname, arr)

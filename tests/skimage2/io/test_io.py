@@ -10,6 +10,7 @@ from _skimage2 import io
 from _skimage2._shared.testing import assert_array_equal, fetch, assert_stacklevel
 from _skimage2._shared._dependency_checks import is_wasm
 from _skimage2.data import data_dir
+from _skimage2.util import img_as_float
 
 
 one_by_one_jpeg = (
@@ -28,6 +29,9 @@ one_by_one_jpeg = (
 )
 
 
+# stack ------------------------------------------------------------------------
+
+
 def test_stack_basic():
     x = np.arange(12).reshape(3, 4)
     io.push(x)
@@ -38,6 +42,9 @@ def test_stack_basic():
 def test_stack_non_array():
     with pytest.raises(ValueError):
         io.push([[1, 2, 3]])
+
+
+# imread ------------------------------------------------------------------------
 
 
 def test_imread_file_url():
@@ -61,9 +68,8 @@ def test_imread_http_url(httpserver):
     assert image.shape == (1, 1)
 
 
-def test_imread_pathlib_tiff():
+def test_imread_multipage_tiff():
     """Tests reading from Path object (issue gh-5545)."""
-
     # read via fetch
     fname = fetch('data/multipage.tif')
     expected = io.imread(fname)
@@ -123,45 +129,23 @@ def test_failed_temporary_file(monkeypatch, error_class):
             io.imread(image_url)
 
 
-@pytest.mark.parametrize(
-    # Test `**plugin_args` with `mode`
-    "kwarg",
-    [{"plugin": None}, {"plugin": "imageio"}, {"mode": "r"}],
-)
-def test_plugin_deprecation_on_imread(kwarg):
-    path = fetch("data/multipage.tif")
-    regex = ".*use `imageio` or other I/O packages directly.*"
-    # tifffile raises "DeprecationWarning: Setting the shape on a NumPy array
-    # has been deprecated in NumPy 2.5" on NumPy >= 2.5 — suppress until fixed
-    # upstream. TODO: remove once tifffile > 2026.4.11 is released.
-    with pytest.warns(FutureWarning, match=regex) as record:
-        # tifffile raises "DeprecationWarning: Setting the shape on a NumPy array
-        # has been deprecated in NumPy 2.5" — suppress until fixed upstream.
-        # TODO: remove once tifffile > 2026.4.11 is released.
-        with warnings.catch_warnings():
-            warnings.filterwarnings(
-                "ignore",
-                message="Setting the shape on a NumPy array",
-                category=DeprecationWarning,
-            )
-            io.imread(path, **kwarg)
-    assert len(record) == 1
-    assert_stacklevel(record, offset=-2)
+# imread_collection ------------------------------------------------------------
 
 
-@pytest.mark.parametrize(
-    # Test `**plugin_args` with `mode`
-    "kwarg",
-    [{"plugin": None}, {"plugin": "imageio"}, {"append": False}],
-)
-def test_plugin_deprecation_on_imsave(kwarg, tmp_path):
+@pytest.mark.parametrize("conserve_memory", [True, False])
+def test_imread_collection(conserve_memory):
+    pattern = data_dir + "*.png"
+    io.imread_collection(pattern, conserve_memory=conserve_memory)
+
+
+# imsave ------------------------------------------------------------------------
+
+
+def test_imsave_tiff(tmp_path):
     path = tmp_path / "test.tif"
     array = np.array([0, 1], dtype=float)
-    regex = ".*use `imageio` or other I/O packages directly.*"
-    with pytest.warns(FutureWarning, match=regex) as record:
-        io.imsave(path, array, **kwarg)
-    assert len(record) == 1
-    assert_stacklevel(record, offset=-2)
+    io.imsave(path, array)
+
 
 
 @pytest.mark.parametrize("kwarg", [{"plugin": None}, {"plugin": "imageio"}])
