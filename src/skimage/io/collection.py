@@ -180,11 +180,11 @@ class ImageCollection:
     --------
     >>> from pathlib import Path
     >>> import imageio.v3 as iio3
-    >>> import _skimage2.io as io
+    >>> import skimage.io as io
 
     Where your images are located:
 
-    >>> from _skimage2 import data
+    >>> from skimage import data
     >>> data_dir = Path(data.legacy_data_dir)
 
     >>> coll = io.ImageCollection(str(data_dir / 'chess*.png'))
@@ -474,11 +474,11 @@ class MultiImage(ImageCollection):
     Examples
     --------
     >>> from pathlib import Path
-    >>> from _skimage2.io import ImageCollection
+    >>> from skimage.io import ImageCollection
 
     Get directory containing data files.
 
-    >>> from _skimage2 import data
+    >>> from skimage import data
     >>> data_dir = Path(data.legacy_data_dir)
 
     >>> multipage_tiff = str(data_dir / 'multipage.tif')

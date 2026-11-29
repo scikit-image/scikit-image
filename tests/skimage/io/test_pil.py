@@ -3,16 +3,19 @@ from io import BytesIO
 from tempfile import NamedTemporaryFile
 
 import numpy as np
+from numpy.testing import (
+    assert_allclose,
+    assert_array_almost_equal,
+    assert_array_equal,
+    assert_equal,
+)
+
 import pytest
 from PIL import Image
 from _skimage2._shared import testing
 from _skimage2._shared._tempfile import temporary_file
 from _skimage2._shared._warnings import expected_warnings
-from _skimage2._shared.testing import (
-    assert_allclose,
-    assert_array_almost_equal,
-    assert_array_equal,
-    assert_equal,
+from skimage._shared.testing import (
     color_check,
     fetch,
     mono_check,
