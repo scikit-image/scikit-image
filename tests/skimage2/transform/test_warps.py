@@ -375,6 +375,61 @@ def test_resize3d_resize():
     assert_array_almost_equal(resized, ref)
 
 
+@pytest.mark.parametrize('channel_axis', [0, 1, 2, -1, -2, -3])
+def test_resize3d_channel_axis_keep(channel_axis):
+    # keep the channel axis while resizing the spatial axes
+    nch = 3
+    x = np.zeros((5, 5, nch), dtype=np.float64)
+    x[1, 1, :] = 1
+    x = np.moveaxis(x, -1, channel_axis)
+
+    resized = resize(
+        x,
+        (10, 10),
+        order=0,
+        anti_aliasing=False,
+        mode='constant',
+        channel_axis=channel_axis,
+    )
+    resized = np.moveaxis(resized, channel_axis, -1)
+    ref = np.zeros((10, 10, nch))
+    ref[2:4, 2:4, :] = 1
+    assert_array_almost_equal(resized, ref)
+
+    # the channel axis may also be included in output_shape
+    channel_axis = channel_axis % x.ndim
+    out_shape = (10, 10)[:channel_axis] + (nch,) + (10, 10)[channel_axis:]
+    resized = resize(
+        x,
+        out_shape,
+        order=0,
+        anti_aliasing=False,
+        mode='constant',
+        channel_axis=channel_axis,
+    )
+    resized = np.moveaxis(resized, channel_axis, -1)
+    assert_array_almost_equal(resized, ref)
+
+
+def test_resize3d_channel_axis_errors():
+    x = np.zeros((5, 5, 3), dtype=np.float64)
+    with pytest.raises(ValueError, match='Cannot reshape along the channel_axis'):
+        resize(x, (10, 10, 1), channel_axis=-1, anti_aliasing=False)
+    with pytest.raises(ValueError, match='len\\(output_shape\\)'):
+        resize(x, (10, 10, 3, 1), channel_axis=-1, anti_aliasing=False)
+    with pytest.raises(ValueError, match='invalid channel_axis'):
+        resize(x, (10, 10), channel_axis=3, anti_aliasing=False)
+
+
+def test_resize_channel_axis_does_not_mix_channels():
+    # downsampling with anti-aliasing must not smooth across the channel axis
+    x = np.zeros((6, 6, 2), dtype=np.float64)
+    x[:, :, 0] = 1
+    resized = resize(x, (3, 3), channel_axis=-1, mode='reflect')
+    assert_array_almost_equal(resized[:, :, 0], np.ones((3, 3)))
+    assert_array_almost_equal(resized[:, :, 1], np.zeros((3, 3)))
+
+
 def test_resize3d_2din_3dout():
     # 3D output with 2D input
     x = np.zeros((5, 5), dtype=np.float64)
