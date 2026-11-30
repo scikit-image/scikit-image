@@ -77,6 +77,8 @@ def resize(
     preserve_range=False,
     anti_aliasing=None,
     anti_aliasing_sigma=None,
+    *,
+    channel_axis=None,
 ):
     """Resize image to match a certain size.
 
@@ -132,6 +134,12 @@ def resize(
         By default, this value is chosen as (s - 1) / 2 where s is the
         downsampling factor, where s > 1. For the up-size case, s < 1, no
         anti-aliasing is performed prior to rescaling.
+    channel_axis : int or None, optional
+        If None, the image is assumed to have no channel axis and the number
+        of channels is inferred from ``output_shape`` as before. Otherwise,
+        this parameter indicates which axis of the array corresponds to
+        channels. The channel axis is not resized and must keep its size in
+        ``output_shape``.
 
     See Also
     --------
@@ -167,6 +175,35 @@ def resize(
 
     """
 
+    if channel_axis is not None:
+        if channel_axis < -image.ndim or channel_axis >= image.ndim:
+            raise ValueError("invalid channel_axis")
+        channel_axis = channel_axis % image.ndim
+        nc = image.shape[channel_axis]
+        # Work with channels on the last axis so that they are never resized
+        # or smoothed by the spatial interpolation below.
+        image = np.moveaxis(image, channel_axis, -1)
+
+        output_shape = tuple(output_shape)
+        if len(output_shape) == image.ndim - 1:
+            output_shape = output_shape + (nc,)
+        elif len(output_shape) == image.ndim:
+            if output_shape[channel_axis] != nc:
+                raise ValueError(
+                    "Cannot reshape along the channel_axis. Use "
+                    "channel_axis=None to reshape along all axes."
+                )
+            output_shape = (
+                output_shape[:channel_axis]
+                + output_shape[channel_axis + 1 :]
+                + (nc,)
+            )
+        else:
+            raise ValueError(
+                "len(output_shape) must be image.ndim or (image.ndim - 1) "
+                "when a channel_axis is specified."
+            )
+
     image, output_shape = _preprocess_resize_output_shape(image, output_shape)
     input_shape = image.shape
     input_type = image.dtype
@@ -195,9 +232,11 @@ def resize(
         if anti_aliasing_sigma is None:
             anti_aliasing_sigma = np.maximum(0, (factors - 1) / 2)
         else:
-            anti_aliasing_sigma = np.atleast_1d(anti_aliasing_sigma) * np.ones_like(
-                factors
-            )
+            sigma = np.atleast_1d(anti_aliasing_sigma)
+            if channel_axis is not None and sigma.size == image.ndim - 1:
+                # sigma was given for the spatial axes only
+                sigma = np.concatenate((sigma, [0]))
+            anti_aliasing_sigma = sigma * np.ones_like(factors)
             if np.any(anti_aliasing_sigma < 0):
                 raise ValueError(
                     "Anti-aliasing standard deviation must be "
@@ -220,6 +259,9 @@ def resize(
     )
 
     _clip_warp_output(image, out, mode, cval, clip)
+
+    if channel_axis is not None:
+        out = np.moveaxis(out, -1, channel_axis)
 
     return out
 
