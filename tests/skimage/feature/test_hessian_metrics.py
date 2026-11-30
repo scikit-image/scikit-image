@@ -214,6 +214,7 @@ def test_rms_matches_mobahi_rbf_photographs(
     ('sigma', 'band', 'floor'),
     [
         pytest.param(1.0, 0.5, 1e-3, id='sigma 1, half of Nyquist'),
+        pytest.param(1.0, 1.0, 0.1, id='sigma 1, up to Nyquist'),
         pytest.param(2.0, 1.0, 1e-6, id='sigma 2, up to Nyquist'),
         pytest.param(4.0, 1.0, 2e-12, id='sigma 4, up to Nyquist'),
     ],
@@ -222,10 +223,12 @@ def test_matches_lindeberg_frequency_response(sigma, band, floor):
     """Frequency response within ``floor`` of Lindeberg's, for ``|ω| ≤ band·π``.
 
     Sampling the continuous kernel aliases high frequencies, and the error
-    grows toward Nyquist. At sigma 1 the test stops at half Nyquist, where the
-    measured error is about ``4e-4``; over the full band it is about ``9e-2``.
-    At sigma 2 and 4 the test runs to Nyquist, with errors of about ``1e-7``
-    and ``1e-12``. At sigma 4 the exact response near Nyquist is numerically
+    grows toward Nyquist. At sigma 1 the test runs twice: to half Nyquist,
+    where the measured error is about ``4e-4``, and to Nyquist, where it is
+    about ``9.4e-2``. The full band is the content of a photograph that the
+    Gaussian-sum images lack, so this case bounds the sigma 1 error on real
+    images. At sigma 2 and 4 the test runs to Nyquist, with errors of about
+    ``1e-7`` and ``1e-12``. At sigma 4 the exact response near Nyquist is numerically
     zero, so there the test bounds spurious response, not relative accuracy.
     """
     assert frequency_error(sigma, band) < floor
