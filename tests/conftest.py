@@ -101,7 +101,20 @@ def pytest_terminal_summary(terminalreporter, exitstatus, config):
 
 
 @pytest.fixture(scope='session')
-def gaussian_sum_images():
+def photographs():
+    """``{name: image}``: ``camera``, ``coins`` and greyscale ``astronaut``, as float."""
+    from _skimage2 import data, img_as_float
+    from _skimage2.color import rgb2gray
+
+    return {
+        'camera': img_as_float(data.camera()),
+        'coins': img_as_float(data.coins()),
+        'astronaut': img_as_float(rgb2gray(data.astronaut())),
+    }
+
+
+@pytest.fixture(scope='session')
+def gaussian_sum_images(photographs):
     """``{name: (levels, image)}``: Gaussian sums fitted to three photographs.
 
     ``levels`` are the `gaussian_sum.Level` objects of the fit, and ``image``
@@ -112,14 +125,6 @@ def gaussian_sum_images():
     fit would not fail tests that take their standard from the same fit, but
     it would make the test images less like photographs.
     """
-    from _skimage2 import data, img_as_float
-    from _skimage2.color import rgb2gray
-
-    photographs = {
-        'camera': img_as_float(data.camera()),
-        'coins': img_as_float(data.coins()),
-        'astronaut': img_as_float(rgb2gray(data.astronaut())),
-    }
     fitted = {}
     for name, photograph in photographs.items():
         levels, residual = gaussian_sum.fit(photograph)

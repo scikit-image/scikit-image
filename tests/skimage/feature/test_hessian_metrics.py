@@ -2,7 +2,7 @@
 
 ``hessian_matrix(..., use_gaussian_derivatives=True)`` filters each axis once,
 with a sampled Gaussian derivative whose discrete moments have been restored.
-These tests measure how close that discrete filter stays to two continuous
+These tests measure how close that discrete filter stays to three continuous
 standards.
 
 1. Mobahi's Gaussian RBF sums [1], fitted to photographs (``camera``,
@@ -22,6 +22,13 @@ standards.
    photographs carry little energy near the Nyquist frequency, so this is the
    test that exposes aliasing there.
 
+3. The band-limited interpolant of a photograph with its ``mode='reflect'``
+   extension [4]. The extension repeats with period twice the image size, so
+   its interpolant is a finite Fourier series, and the smoothed Hessian of
+   that series is exact (`reflect_band_limited_hessian`). This standard applies
+   to the photographs themselves, and the filter with ``mode='reflect'`` reads
+   the same extension, so it scores every pixel, the border included.
+
 See https://scikit-image.org/skimage-workbooks/on-gaussian-sum-images.
 
 References
@@ -34,6 +41,9 @@ References
 .. [3] T. Lindeberg, "Feature Detection with Automatic Scale Selection,"
     Int. J. Comput. Vis., 30(2):79–116, 1998, §3.
     https://doi.org/10.1023/A:1008045108935
+.. [4] I. Rey Otero and M. Delbracio, "Computing an Exact Gaussian
+    Scale-Space," Image Processing On Line, 6:8–26, 2016.
+    https://doi.org/10.5201/ipol.2016.117
 """
 
 import numpy as np
@@ -62,9 +72,13 @@ def _interior(sigma):
     return (slice(reach, -reach),) * 2
 
 
-def max_relative_error(got, truth, sigma):
-    """Largest error of any element inside the frame, over the peak of ``truth``."""
-    inner = _interior(sigma)
+def max_relative_error(got, truth, sigma, whole_frame=False):
+    """Largest error of any element, over the peak of ``truth``.
+
+    The error is over the interior (`_interior`), or over every pixel with
+    ``whole_frame=True``.
+    """
+    inner = (slice(None),) * 2 if whole_frame else _interior(sigma)
     peak = max(np.abs(t[inner]).max() for t in truth)
     return max(np.abs(g[inner] - t[inner]).max() for g, t in zip(got, truth)) / peak
 
@@ -133,6 +147,41 @@ def frequency_error(sigma, band, size=257):
     worst = np.max([np.abs(m - e) for m, e in zip(measured, exact)], axis=0)
     in_band = np.hypot(wr, wc) <= band * np.pi
     return worst[in_band].max() / peak
+
+
+def _reflect_operator(n, sigma, order):
+    """Matrix from ``n`` pixels to the smoothed derivative of ``order``, ``mode='reflect'``.
+
+    ``reflect`` extends the pixels ``f_0 … f_{n−1}`` evenly about the half-pixel
+    points, so the extension has period ``2n`` and pixel ``q`` appears at ``q``
+    and at ``2n − 1 − q``. Its band-limited interpolant is the Fourier series
+    of that period. Smoothing by ``σ`` and differentiating ``order`` times
+    multiplies the coefficient at frequency ``ω`` by
+    ``(iω)^order exp(−σ² ω² / 2)``. At the Nyquist frequency the even
+    interpolant holds ``cos(π t)``, not ``exp(iπ t)``, so the response there
+    is its real part. The inverse DFT of the response is the derivative
+    kernel summed over the period; each output sums it from both copies of
+    each pixel.
+    """
+    period = 2 * n
+    omega = 2 * np.pi * np.fft.fftfreq(period)
+    response = (1j * omega) ** order * np.exp(-(sigma**2) * omega**2 / 2)
+    response[n] = response[n].real
+    kernel = np.real(np.fft.ifft(response))
+    p = np.arange(n)
+    return (
+        kernel[(p[:, None] - p[None, :]) % period]
+        + kernel[(p[:, None] + p[None, :] + 1) % period]
+    )
+
+
+def reflect_band_limited_hessian(image, sigma):
+    """``[Hrr, Hrc, Hcc]`` of the band-limited ``reflect`` interpolant, smoothed by ``sigma``."""
+    rows, cols = image.shape
+    return [
+        _reflect_operator(rows, sigma, a) @ image @ _reflect_operator(cols, sigma, b).T
+        for a, b in ((2, 0), (1, 1), (0, 2))
+    ]
 
 
 # --- Tests ----------------------------------------------------------------
@@ -226,9 +275,60 @@ def test_matches_lindeberg_frequency_response(sigma, band, floor):
     grows toward Nyquist. At sigma 1 the test runs twice: to half Nyquist,
     where the measured error is about ``4e-4``, and to Nyquist, where it is
     about ``9.4e-2``. The full band is the content of a photograph that the
-    Gaussian-sum images lack, so this case bounds the sigma 1 error on real
-    images. At sigma 2 and 4 the test runs to Nyquist, with errors of about
-    ``1e-7`` and ``1e-12``. At sigma 4 the exact response near Nyquist is numerically
-    zero, so there the test bounds spurious response, not relative accuracy.
+    Gaussian-sum images lack. By Parseval's theorem, the RMS error on any image
+    is at most the largest response error times the RMS of the image, so this
+    case bounds the sigma 1 error on real images, in RMS. At sigma 2 and 4 the
+    test runs to Nyquist, with errors of about ``1e-7`` and ``1e-12``. At
+    sigma 4 the exact response near Nyquist is numerically zero, so there the
+    test bounds spurious response, not relative accuracy.
     """
     assert frequency_error(sigma, band) < floor
+
+
+def test_reflect_band_limited_hessian_of_a_gaussian():
+    """The ``reflect`` standard is exact for a Gaussian far from the border.
+
+    A Gaussian of width ``s`` smoothed by ``σ`` is a Gaussian of variance
+    ``v = s² + σ²``, scaled by ``s² / v``, and its Hessian is closed form. The
+    Gaussian here is about zero at the border, so the extension does not
+    change it, and its spectrum is about zero at Nyquist. The measured error
+    is about ``3e-15``.
+    """
+    x = np.arange(96) - 47.3
+    r, c = x[:, None], x[None, :]
+    s = 4.0
+    image = np.exp(-(r**2 + c**2) / (2 * s**2))
+    for sigma in (1.0, 2.0):
+        v = s**2 + sigma**2
+        smoothed = (s**2 / v) * np.exp(-(r**2 + c**2) / (2 * v))
+        exact = [
+            (r**2 / v**2 - 1 / v) * smoothed,
+            r * c / v**2 * smoothed,
+            (c**2 / v**2 - 1 / v) * smoothed,
+        ]
+        got = reflect_band_limited_hessian(image, sigma)
+        assert max_relative_error(got, exact, sigma, whole_frame=True) < 1e-13
+
+
+@pytest.mark.parametrize('name', ['camera', 'coins', 'astronaut'])
+@pytest.mark.parametrize(
+    ('sigma', 'floor'),
+    [
+        pytest.param(1.0, 3e-2, id='sigma 1'),
+        pytest.param(2.0, 2e-8, id='sigma 2'),
+        pytest.param(4.0, 2e-12, id='sigma 4'),
+    ],
+)
+def test_matches_band_limited_reflect_photographs(photographs, name, sigma, floor):
+    """Largest element error against the band-limited ``reflect`` standard.
+
+    The error is over every pixel, border included. The measured errors are
+    about ``1.4e-2`` to ``2.0e-2`` at sigma 1, ``5e-9`` to ``8e-9`` at sigma 2,
+    and ``8e-13`` at sigma 4. At sigma 1 this is larger than the error against
+    the Gaussian sums, because a photograph has content near Nyquist that the
+    sums lack; the frequency-response test bounds that content.
+    """
+    image = photographs[name]
+    truth = reflect_band_limited_hessian(image, sigma)
+    got = hessian(image, sigma, mode='reflect')
+    assert max_relative_error(got, truth, sigma, whole_frame=True) < floor
