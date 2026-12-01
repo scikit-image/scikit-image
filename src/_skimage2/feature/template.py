@@ -1,33 +1,52 @@
 import math
 
 import numpy as np
-from scipy.signal import fftconvolve
+from scipy.fft import irfftn, rfftn
 
 from _skimage2._shared.utils import check_nD, _supported_float_type
 
 
 def _window_sum_2d(image, window_shape):
-    window_sum = np.cumsum(image, axis=0)
-    window_sum = window_sum[window_shape[0] : -1] - window_sum[: -window_shape[0] - 1]
+    """Sum over every full window, with shape (M - m + 1, N - n + 1)."""
+    prefix = np.cumsum(image, axis=0)
+    rows = prefix[window_shape[0] - 1 :].copy()
+    rows[1:] -= prefix[: -window_shape[0]]
 
-    window_sum = np.cumsum(window_sum, axis=1)
-    window_sum = (
-        window_sum[:, window_shape[1] : -1] - window_sum[:, : -window_shape[1] - 1]
-    )
+    prefix = np.cumsum(rows, axis=1)
+    window_sum = prefix[:, window_shape[1] - 1 :].copy()
+    window_sum[:, 1:] -= prefix[:, : -window_shape[1]]
 
     return window_sum
 
 
 def _window_sum_3d(image, window_shape):
-    window_sum = _window_sum_2d(image, window_shape)
+    """Sum over every full window of a 3-D image, same convention as 2-D."""
+    window_sum = _window_sum_2d(image, window_shape[:2])
 
-    window_sum = np.cumsum(window_sum, axis=2)
-    window_sum = (
-        window_sum[:, :, window_shape[2] : -1]
-        - window_sum[:, :, : -window_shape[2] - 1]
-    )
+    prefix = np.cumsum(window_sum, axis=2)
+    window_sum = prefix[:, :, window_shape[2] - 1 :].copy()
+    window_sum[:, :, 1:] -= prefix[:, :, : -window_shape[2]]
 
     return window_sum
+
+
+def _correlate_valid(image, template):
+    """Correlate an image with a template, keeping the positions that fit.
+
+    The FFT is taken at the size of the image. The cyclic convolution that
+    this produces agrees with the linear one wherever the whole template fits
+    inside the image, which is exactly the region returned here.
+    """
+    shape = image.shape
+    flipped = template[tuple(slice(None, None, -1) for _ in template.shape)]
+
+    spectrum = rfftn(image, shape)
+    spectrum *= rfftn(flipped, shape)
+    correlation = irfftn(spectrum, shape)
+
+    return correlation[
+        tuple(slice(size - 1, length) for size, length in zip(template.shape, shape))
+    ]
 
 
 def match_template(
@@ -129,12 +148,13 @@ def match_template(
     image = image.astype(float_dtype, copy=False)
 
     pad_width = tuple((width, width) for width in template.shape)
-    if mode == 'constant':
-        image = np.pad(
-            image, pad_width=pad_width, mode=mode, constant_values=constant_values
-        )
-    else:
-        image = np.pad(image, pad_width=pad_width, mode=mode)
+    if pad_input:
+        if mode == 'constant':
+            image = np.pad(
+                image, pad_width=pad_width, mode=mode, constant_values=constant_values
+            )
+        else:
+            image = np.pad(image, pad_width=pad_width, mode=mode)
 
     # Use special case for 2-D images for much better performance in
     # computation of integral images
@@ -149,12 +169,7 @@ def match_template(
     template_volume = math.prod(template.shape)
     template_ssd = np.sum((template - template_mean) ** 2)
 
-    if image.ndim == 2:
-        xcorr = fftconvolve(image, template[::-1, ::-1], mode="valid")[1:-1, 1:-1]
-    elif image.ndim == 3:
-        xcorr = fftconvolve(image, template[::-1, ::-1, ::-1], mode="valid")[
-            1:-1, 1:-1, 1:-1
-        ]
+    xcorr = _correlate_valid(image, template)
 
     numerator = xcorr - image_window_sum * template_mean
 
@@ -173,14 +188,11 @@ def match_template(
 
     response[mask] = numerator[mask] / denominator[mask]
 
-    slices = []
-    for i in range(template.ndim):
-        if pad_input:
-            d0 = (template.shape[i] - 1) // 2
-            d1 = d0 + image_shape[i]
-        else:
-            d0 = template.shape[i] - 1
-            d1 = d0 + image_shape[i] - template.shape[i] + 1
-        slices.append(slice(d0, d1))
+    if pad_input:
+        slices = []
+        for size, length in zip(template.shape, image_shape):
+            d0 = (size + 1) // 2
+            slices.append(slice(d0, d0 + length))
+        response = response[tuple(slices)]
 
-    return response[tuple(slices)]
+    return response
