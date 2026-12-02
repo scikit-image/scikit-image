@@ -1,13 +1,14 @@
 import os
 import pathlib
 import tempfile
-import warnings
 
-import numpy as np
+import imageio.v3 as iio
 import pytest
+import numpy as np
+from numpy.testing import assert_equal, assert_array_equal
 
 from _skimage2 import io
-from _skimage2._shared.testing import assert_array_equal, fetch, assert_stacklevel
+from _skimage2._shared.testing import fetch
 from _skimage2._shared._dependency_checks import is_wasm
 from _skimage2.data import data_dir
 from _skimage2.util import img_as_float
@@ -82,6 +83,34 @@ def test_imread_multipage_tiff():
     assert_array_equal(expected, img)
 
 
+def test_imread_multipage_rgb_tif():
+    # Adapted from `tests/skimage/io/test_pil.py::test_imread_multipage_rgb_tif`
+    img = io.imread(fetch('data/multipage_rgb.tif'))
+    assert img.shape == (2, 10, 10, 3), img.shape
+
+
+def test_imread_palette_gray():
+    # Adapted from `tests/skimage/io/test_pil.py::test_imread_palette`
+    path = fetch('data/palette_gray.png')
+
+    img_mode_P = io.imread(path)
+    assert img_mode_P.shape == (10, 10, 3)
+    channel_diff = np.diff(img_mode_P, axis=-1)
+    assert_equal(channel_diff, 0)
+
+    # Reproduce old skimage-behavior
+    img_mode_L = iio.imread(path, plugin="pillow", mode="L")
+    assert img_mode_L.shape == (10, 10)
+
+    assert_array_equal(img_mode_L, img_mode_P[:, :, 0])
+
+
+def test_imread_palette_color():
+    # Adapted from `tests/skimage/io/test_pil.py::test_imread_palette`
+    img = io.imread(fetch('data/palette_color.png'))
+    assert img.ndim == 3
+
+
 def _named_tempfile_func(error_class):
     """Create a mock function for NamedTemporaryFile that always raises.
 
@@ -129,6 +158,16 @@ def test_failed_temporary_file(monkeypatch, error_class):
             io.imread(image_url)
 
 
+def test_imread_as_gray():
+    # Adapted from `tests/skimage/io/test_pil.py::test_imread_as_gray`
+    img = io.imread(fetch('data/color.png'), as_gray=True)
+    assert img.ndim == 2
+    assert img.dtype == np.float64
+    img = io.imread(fetch('data/camera.png'), as_gray=True)
+    # check that conversion does not happen for a gray image
+    assert np.dtype(img.dtype).char in np.typecodes['AllInteger']
+
+
 # imread_collection ------------------------------------------------------------
 
 
@@ -147,12 +186,28 @@ def test_imsave_tiff(tmp_path):
     io.imsave(path, array)
 
 
+# roundtrip imread/imsave ------------------------------------------------------
 
-@pytest.mark.parametrize("kwarg", [{"plugin": None}, {"plugin": "imageio"}])
-def test_plugin_deprecation_on_imread_collection(kwarg):
-    pattern = data_dir + "*.png"
-    regex = ".*use `imageio` or other I/O packages directly.*"
-    with pytest.warns(FutureWarning, match=regex) as record:
-        io.imread_collection(pattern, **kwarg)
-    assert len(record) == 1
-    assert_stacklevel(record, offset=-2)
+
+def test_roundtrip_float_png(tmp_path):
+    # Adapted from `tests/skimage/io/test_pil.py::test_png_round_trip`
+    image_path = tmp_path / "image.png"
+    I = np.eye(3, dtype=np.float64)
+    with pytest.warns(UserWarning, match=r".*to PNG, converting to unsigned integer"):
+        io.imsave(image_path, I)
+    Ip = img_as_float(io.imread(image_path))
+    assert np.sum(np.abs(Ip - I)) < 1e-3
+
+
+def test_roundtrip_separate_channels(tmp_path):
+    # Adapted from `tests/skimage/io/test_pil.py::test_imread_separate_channels`
+
+    # Test that imread returns RGB(A) values contiguously even when they are
+    # stored in separate planes.
+    rng = np.random.default_rng(819070535)
+    image = rng.random((3, 16, 8))
+    file_path = tmp_path / "image.tif"
+    io.imsave(file_path, image)
+    result = io.imread(file_path)
+    assert result.shape == (16, 8, 3), result.shape
+
