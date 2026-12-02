@@ -119,13 +119,16 @@ def imsave(fname, arr, *, check_contrast=True):
     -----
     This function wraps :func:`imageio.v3.imwrite`. Use the wrapped function
     directly if you need to pass additional parameters.
+
+    If the format given by `fname` is a PNG and `arr` is of floating dtype, the
+    `arr` is implicitly converted to an unsigned integer and a warning is given.
     """
     file_path = Path(fname).resolve()
+    suffix = file_path.suffix.lower()
 
-    is_png = file_path.suffix.lower() == ".png"
-    if np.issubdtype(arr.dtype, np.floating) and is_png:
+    if np.issubdtype(arr.dtype, np.floating) and suffix == ".png":
         warn_external(
-            f"Can't save floating array to PNG, converting to unsigned integer"
+            "Can't save floating array to PNG, converting to unsigned integer"
         )
         arr = img_as_uint(arr)
 
