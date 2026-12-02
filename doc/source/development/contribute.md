@@ -222,29 +222,79 @@ PRs anyway, so we don't mind merge commits.
 ## AI Policy
 
 scikit-image is technically complex, key research infrastructure;
-therefore, we place a high premium on correctness, and on avoiding
-technical complexity that may affect maintainability.
+therefore, we place a high premium on correctness, and on the ease with which
+the code can be read and understood — by humans.
 
-To preserve our culture of collaboration, we (the human maintainers)
-need to know that you (the human author) fully understand the code you
-have submitted, and its implications for the code-base.
+By _readability_, we mean the extent to which humans reading the code can
+understand what the code is doing, and how it relates to the underlying ideas.
 
-If you want to make use of LLMs in a significant way and have your
-contributions reviewed, safest is to **check in with us first** to
-discuss your strategy.
+We care about readability for two reasons:
+
+1. It is important to us that scikit-image continue to be a project fully
+   supported by human understanding and review. All code that reaches the
+   code-base should be fully understood and reviewed by a human. We care about
+   this because the project is a human enterprise, founded and driven by the
+   human desire for fruitful collaboration and work of high quality. We undertake to maintain these principles while we maintain the code.
+2. We intend the code to be — as far as possible — _both_ an _implementation_
+   of the underlying ideas, and an _explanation_ of the ideas. A human reader should be able to see the relationship of the code to the principles being applied by the code, and, as a result, better understand the algorithm. They should be able to see, by reading the code, that the algorithm is a correct implementation of the idea.
+
+The consequences for all our contributors, is that we need to know that you,
+the contributor, fully understand the code you propose, and can explain that
+code to your human reviewers, and its relationship to the rest of scikit-image.
+
+So far, our experience of AI coding agents is that they are very good at
+generating code that will do that task they have been set, but they tend to
+generate code that is difficult for humans to read, and give comments and
+explanations that are obscure, and full of jargon, making it hard for the
+contributor and the reviewer to read.
+
+Of course, it's also possible for humans to produce code like that, but we need
+to deal with AI-obscurity and human obscurity in different ways, that we
+explain below.
+
+As a result — we need to know exactly how you have used AI in generating your
+contribution. Again, more detail below.
+
+We now return to the difference between AI-obscurity and human-obscurity. Human
+obscurity it generally more tractable, because we (all of us) are long used to
+the kinds of misunderstandings or confusions that we humans suffer from. So, in dealing with human obscurity we follow a familiar process of negotiation with our fellow contributor to achieve joint understanding.
+
+On the other hand, AI-obscurity can be harder to deal with. AI, by design,
+generates plausible output, that may be correct. But we have no access the
+reasoning by which AI generated its output. So we need to pursue a more careful exploration with you, the contributor, to make sure we (your reviewer) and you (the contributor) can also reproduce and justify the reasoning that justifies the code. As a result, we need to know what you used AI for, so we know what we have to discuss with you.
+
+We have also noticed that AI-generated explanations tend to be laden with
+jargon, and to be verbose, making the explanations, in particular, unpleasant
+to read.
+
+The result is that using AI, without significant experience of the culture and
+principles of scikit-image, can lead to code that is not useful, because it
+would take more work for us to negotiate with you, than doing the same task
+ourselves.
+
+As a result we have set the rules here, which boil down to:
+
+- If you are planning to use LLMs / AI for your contribution, please first
+  check in with us so we can guide you how to use them in a way that is productive for us and for you.
+- We relax these rules for core contributors, because they already know this
+  guidance.
 
 ### AI do's and don'ts
 
 Do not use AI for:
 
-1. Creating novel code (algorithmic additions, writing tests, etc.).[^why-no-ai-tests]
+1. Creating novel code (algorithmic additions, writing tests,
+   etc.).[^why-no-ai-tests]
 2. Writing pull request descriptions, or commenting on issues or PRs.
 
-How you may use AI:
+How you may want to use AI:
 
-1. For exploring the codebase, for iterating on hand-written code, and for fixing trivial bugs.
-2. To automate mechanical tasks. E.g., if you discover that you need to add a decorator across the code-base.
-3. For infrastructure code, such as CI, as long as the changes are easy to review.
+1. For exploring the codebase, for iterating on hand-written code, and for
+   fixing trivial bugs.
+2. To automate mechanical tasks. E.g., if you discover that you need to add
+   a decorator across the code-base.
+3. For infrastructure code, such as CI, as long as the changes are easy to
+   review.
 
 [^why-no-ai-tests]:
     The decision about _what to test_ relies on
@@ -263,25 +313,35 @@ How you may use AI:
 
 If you use AI as above, you must:
 
-1. **Always declare tool usage**: say specifically what part of the task you used AI for in the PR description.
-2. **Write PR descriptions and comments by hand.** If you do quote AI text, do so sparingly, and indicate where you're doing so, e.g. by writing `:robot: _AI text below_ :robot:`.
-   You can also use a `<details>...</details>` block to "fold up" that text by default.
-3. As far as possible, **separate AI-generated code from human-generated** code with individual commits.
-   Tag AI commits with an `Assisted-by:` tag as recommended by the [Linux kernel](https://docs.kernel.org/process/coding-assistants.html).
-   (Commits where AI was predominantly used to tidy up hand-written code or language don't need to carry the tag.)
-4. **AI-generated code must be trivial to review:** the reviewer must be able to review the AI-generated code with little background in image-processing or experience working on the code-base, and see that the changes are correct.
-   Note that _tests, specifically, are rarely trivial_ [^why-no-ai-tests].
-5. You must **take responsibility for copyright** of the AI-generated code; the simplest and best way to do this, is to make sure the code changes are trivial, in the sense that they cannot reasonably be done differently to solve the given problem.
-6. **Expect the team to ask questions** about your work - and you must answer these questions yourself, without deferring to AI.
+1. **Always declare tool usage**: say specifically, and in detail, what parts
+   of the task you used AI for in the PR description.
+2. **Write PR descriptions and comments by hand.** If you do quote AI text, do
+   so sparingly, and indicate where you're doing so, e.g. by writing `:robot:
+_AI text below_ :robot:`. You can also use a `<details>...</details>` block
+   to "fold up" that text by default.
+3. As far as possible, **separate AI-generated code from human-generated** code
+   with individual commits, so we can review these separately.
+4. **AI-generated code must be trivial to review:** the reviewer must be able
+   to review the AI-generated code with little background in image-processing
+   or experience working on the code-base, and see that the changes are
+   correct. Note that _tests, specifically, are rarely trivial_
+   [^why-no-ai-tests].
+5. You must **take responsibility for copyright** of the AI-generated code; the
+   simplest and best way to do this, is to make sure the code changes are
+   trivial, in the sense that they cannot reasonably be done differently to
+   solve the given problem.
+6. **Expect the team to ask questions** about your work - and you must answer
+   these questions yourself, without deferring to AI.
 
-The landscape around AI is changing quickly, and we will continue to update this policy as informed by our current experience.
+The landscape around AI is changing quickly, and we will continue to update
+this policy as informed by our current experience.
 
 ### Core maintainers requirements
 
 Core maintainers may use their own judgment on when and how to use AI,
-including for tasks outside the "how you may use AI" list above. They
-must still follow the requirements section: declaring tool usage,
-tagging commits, etc.
+including for tasks outside the "how you may use AI" list above. They must
+still follow the requirements section: declaring tool usage, tagging commits,
+etc.
 
 ## Further reading
 
