@@ -131,15 +131,22 @@ def structure_tensor(image, sigma=1, mode='constant', cval=0, order='rc'):
 def _gaussian_derivative_kernel(sigma, order, truncate=8):
     """Sampled 1-D Gaussian derivative with discrete moments restored.
 
-    Sampling a Gaussian derivative and using the taps as they fall leaves an
-    operator that responds to a constant image and can give wrong curvature.
-    Both faults show on the simplest images: the kernel gives a non-zero second
-    derivative for a constant image, and the wrong value (it should be 1) for
-    the parabola $x^2/2$. In contrast, the continuous operator is exact on 1,
-    $x$ and $x^2/2$. Therefore we repair both sampled kernels by imposing the
-    same results on the taps: ``sum(k) == 1`` for order 0, ``sum(k * x) == 1``
-    for order 1, and ``sum(k) == 0`` together with ``sum(k * x**2) == 2`` for
-    order 2.
+    This routine generates discrete samples of a 1-D Gaussian (order 0), or of
+    its first (order 1) or second (order 2) derivative.  These discrete samples
+    form a kernel for correlation (see below), so that correlating an image
+    with a kernel gives the image convolved with the Gaussian or its
+    derivative.
+
+    This is not as straightforward as taking the continuous formula for the
+    Gaussian or Gaussian-derivative, and sampling from that formula at integer
+    points. Doing this gives a kernel that responds to a constant image and can
+    give wrong curvature. Both faults show on the simplest images: the kernel
+    gives a non-zero second derivative for a constant image, and the wrong
+    value (it should be 1) for the parabola $x^2/2$. In contrast, the
+    continuous operator is exact on 1, $x$ and $x^2/2$. Therefore we repair
+    the sampled kernels by imposing the same results on the discrete kernel
+    values: ``sum(k) == 1`` for order 0, ``sum(k * x) == 1`` for order 1, and
+    ``sum(k) == 0`` together with ``sum(k * x**2) == 2`` for order 2.
 
     From Lindeberg, Journal of Mathematical Imaging and Vision, 2024
     (convolution form):
@@ -148,12 +155,15 @@ def _gaussian_derivative_kernel(sigma, order, truncate=8):
         g_x = -(x/σ²) g,  (first derivative).
         g_xx = ((x² − σ²)/σ⁴) g  (second derivative).
 
-    Kernels are applied with ``ndi.correlate1d``, so the order-1 taps use the
-    correlation sign ``+(x/σ²) g`` (the reverse of the convolution ``g_x``
-    above), then scale so ``sum(k * x) == 1``.
+    The kernels here are for application with `ndi.correlate1d`, not
+    `ndi.convolve1d`, so the kernels are left-right reversed compared to the
+    notation above.  This only matters for order=1 kernels, because order=0 and
+    order=2 kernels are even (symmetrical around the origin).  The order-1
+    kernel therefore uses the correlation sign ``+(x/σ²) g`` (the reverse of
+    the convolution ``g_x`` above), then scales so ``sum(k * x) == 1``.
 
     The `on-taps <https://scikit-image.org/skimage-workbooks/on-taps>`_
-    workbook discusses the order-2 centre-rebuild route, its fine-sigma
+    workbook discusses the order-2 center-rebuild route, its fine-sigma
     behaviour, and the comparison to DIPlib mean subtract and to Lindeberg's
     discrete analogue.
     """
@@ -173,13 +183,11 @@ def _gaussian_derivative_kernel(sigma, order, truncate=8):
         g_x = (x / sigma**2) * g
         return g_x / (g_x * x).sum()  # sum(k * x) == 1 constraint.
     g_xx = ((x**2 - sigma**2) / sigma**4) * g
-    g_xx = g_xx - g_xx.sum() * g  # sum(k) == 0 constraint.
     g_xx /= (g_xx * x**2).sum() / 2  # sum(k * x**2) == 2 constraint.
-    # Below sigma of about 0.2, g is almost a delta: the centre tap is ~1 and
-    # the wings are tiny.  The `g_xx - g_xx.sum() * g` step then zeros the
-    # centre of g_xx while the wings stay tiny and positive.  After the
-    # second-moment scale the wings are ~1 and the centre is still 0, so
-    # sum(g_xx) != 0; rebuild the centre from the wings so sum(g_xx) == 0.
+    # sum(k) == 0 constraint.  The center value is at x == 0; set center value
+    # to minus the sum of the wings.  Because the center value is at x == 0, it
+    # does not enter sum(k * x**2) and cannot disturb that constraint.  See the
+    # workbook linked in the docstring.
     center = len(g_xx) // 2
     g_xx[center] = -(g_xx[:center].sum() + g_xx[center + 1 :].sum())
     return g_xx
