@@ -12,7 +12,7 @@ import shutil
 from ..util.dtype import img_as_bool
 from ._registry import registry, registry_urls
 
-from .. import __version__
+from .._version import __version__
 
 import os.path as osp
 import os
@@ -250,6 +250,9 @@ def _fetch(data_filename, prefix=None):
         )
     # Download the data with pooch which caches it automatically
     _ensure_cache_dir(target_dir=cache_dir)
+    # Pooch's exists()-then-makedirs() of the destination directory races when
+    # threads fetch into the same subdirectory concurrently; pre-create it.
+    os.makedirs(osp.dirname(cached_file_path), exist_ok=True)
     try:
         cached_file_path = _image_fetcher.fetch(data_filename)
         return cached_file_path
@@ -432,7 +435,7 @@ def brick():
 
     Returns
     -------
-    brick : (512, 512) uint8 image
+    brick : ndarray of shape (512, 512) and dtype uint8
         A small section of a brick wall.
 
     Notes
@@ -498,7 +501,7 @@ def grass():
 
     Returns
     -------
-    grass : (512, 512) uint8 image
+    grass : ndarray of shape (512, 512) and dtype uint8
         Some grass.
 
     Notes
@@ -546,7 +549,7 @@ def gravel():
 
     Returns
     -------
-    gravel : (512, 512) uint8 image
+    gravel : ndarray of shape (512, 512) and dtype uint8
         Grayscale gravel sample.
 
     Notes
@@ -773,11 +776,11 @@ def lily():
     """Lily of the valley plant stem.
 
     This plant stem on a pre-prepared slide was imaged with confocal
-    fluorescence microscopy (Nikon C1 inverted microscope).
-    Image shape is (922, 922, 4). That is 922x922 pixels in X-Y,
-    with 4 color channels.
-    Real-space voxel size is 1.24 microns in X-Y.
-    Data type is unsigned 16-bit integers.
+    fluorescence microscopy (Nikon C1 inverted microscope).  The image
+    shape is (922, 922, 4). The four channels comprise three
+    fluorescence channels and one diascopic differential interference
+    contrast (DIC) channel.  Real-space voxel size is 1.24 microns.
+    The 12-bit image data are stored as unsigned 16-bit integers.
 
     Notes
     -----
@@ -789,6 +792,7 @@ def lily():
     -------
     lily : ndarray of shape (922, 922, 4) and dtype uint16
         Lily 2D multichannel image.
+
     """
     return _load("data/lily.tif")
 

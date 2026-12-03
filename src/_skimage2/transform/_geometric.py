@@ -60,7 +60,7 @@ def _calc_center_normalize(points, scaling='rms'):
 
     Parameters
     ----------
-    points : (N, D) array
+    points : ndarray of shape (N, D)
         The coordinates of the image points.
     scaling : {'rms', 'mrs', 'raw'}, optional
         Scaling algorithm adjusting for magnitude of `points` after applying
@@ -127,12 +127,12 @@ def _apply_homogeneous(matrix, points):
         object with an `__array__` method [1]_ that returns a matrix with the
         correct dimensions can be used as input here. This includes all
         subclasses of :class:`ProjectiveTransform`, for example.
-    points : (N, D) array
+    points : ndarray of shape (N, D)
         The coordinates of the image points.
 
     Returns
     -------
-    new_points : (N, D) array
+    new_points : ndarray of shape (N, D)
         The transformed image points.
 
     References
@@ -176,9 +176,9 @@ def _umeyama(src, dst, estimate_scale):
 
     Parameters
     ----------
-    src : (M, N) array_like
+    src : array-like of shape (M, N)
         Source coordinates.
-    dst : (M, N) array_like
+    dst : array-like of shape (M, N)
         Destination coordinates.
     estimate_scale : bool
         Whether to estimate scaling factor.
@@ -251,7 +251,7 @@ def _umeyama(src, dst, estimate_scale):
     return T
 
 
-class _GeometricTransform(ABC):
+class GeometricTransform(ABC):
     """Abstract base class for geometric transformations."""
 
     @abstractmethod
@@ -360,7 +360,11 @@ def _from_estimate(cls, src, dst, *args, **kwargs):
     return tf if msg is None else FailedEstimation(f'{cls.__name__}: {msg}')
 
 
-class _HMatrixTransform(_GeometricTransform):
+# Backwards-compatible alias for the former private name.
+_GeometricTransform = GeometricTransform
+
+
+class _HMatrixTransform(GeometricTransform):
     """Transform accepting homogeneous matrix as input."""
 
     def __init__(self, matrix=None, *, dimensionality=None):
@@ -930,26 +934,63 @@ class EssentialMatrixTransform(FundamentalMatrixTransform):
         return self._estimate(src, dst) is None
 
 
+_WARP_NOTES = '''Notes
+    -----
+
+    Our axis convention will change from Scikit-image 1 to 2, and this changes the
+    direction of (positive) rotation. In functions *applying* transformations,
+    in the ``skimage2`` namespace, we use the NumPy or "ij" convention, where
+    the first and second axis of the image correspond to the first and second
+    axis of the array (row, column). Correspondingly, a positive rotation is
+    counter-clockwise. In scikit-image 1 (the ``skimage`` namespace), we used
+    the "xy" convention, where the first axis is columns and the second rows.
+    Correspondingly, positive rotation is clockwise.
+
+    Note, therefore, that if you apply a transform using ``warp``, or other
+    functions that apply transforms in ``skimage2``, you will get an opposite
+    direction rotation from the same function in the ``skimage.transform``
+    module.'''
+
+
 class ProjectiveTransform(_HMatrixTransform):
-    r"""Projective transformation.
+    __doc__ = rf"""Projective transformation.
 
     Apply a projective transformation (homography) on coordinates.
 
-    For each homogeneous coordinate :math:`\mathbf{x} = [x, y, 1]^T`, its
-    target position is calculated by multiplying with the given matrix,
-    :math:`H`, to give :math:`H \mathbf{x}`::
+    In what follows, ``x`` refers to coordinates from the first coordinate
+    axis, and ``y`` refers to coordinates from the second coordinate axis.
+
+    For each homogeneous coordinate vector :math:`\mathbf{{v}} = [x, y, 1]^T`,
+    its target position is calculated by multiplying with the given matrix,
+    :math:`H`::
 
       [[a0 a1 a2]
        [b0 b1 b2]
-       [c0 c1 1 ]].
+       [c0 c1 1 ]]
 
-    E.g., to rotate by theta radians clockwise, the matrix should be::
+    to give the output vector :math:`H \mathbf{{v}}`::
+
+      [[x * a0 + y * a1 + a2]
+       [x * b0 + y * b1 + b2]
+       [x * c0 + y * c1 + 1]]
+
+    For example, to rotate by theta degrees, the matrix :math:`\mathbf{{H}}`
+    should be::
 
       [[cos(theta) -sin(theta) 0]
        [sin(theta)  cos(theta) 0]
-       [0            0         1]]
+       [0            0         1]].
 
-    or, to translate x by 10 and y by 20::
+    Whether this will appear as a counter-clockwise or clockwise rotation in
+    terms of an image array, will depend on your input coordinates; if the
+    first column in your coordinate array has coordinates in terms of the
+    first image axis (first array axis), then the ``x`` coordinates above
+    correspond to the first (row, ``i``) axis in the image array. In that case
+    the rotation applied to the coordinates is *counter-clockwise*. If the
+    first column has coordinates from the second axis of the image array,
+    instead of the first, then the rotation is *clockwise*.
+
+    To translate ``x`` (first coordinate axis) by 10 and ``y`` by 20::
 
       [[1 0 10]
        [0 1 20]
@@ -1024,6 +1065,8 @@ class ProjectiveTransform(_HMatrixTransform):
     Traceback (most recent call last):
       ...
     FailedEstimationAccessError: No attribute "params" for failed estimation ...
+
+    {_WARP_NOTES}
     """
 
     scaling = 'rms'
@@ -1052,12 +1095,12 @@ class ProjectiveTransform(_HMatrixTransform):
 
         Parameters
         ----------
-        coords : (N, D) array_like
+        coords : array-like of shape (N, D)
             Source coordinates.
 
         Returns
         -------
-        coords_out : (N, D) array
+        coords_out : ndarray of shape (N, D)
             Destination coordinates.
 
         """
@@ -1076,6 +1119,9 @@ class ProjectiveTransform(_HMatrixTransform):
         with the total least-squares method.
 
         Number of source and destination coordinates must match.
+
+        In what follows, ``x`` refers to coordinates from the first coordinate
+        axis, and ``y`` refers to coordinates from the second coordinate axis.
 
         The transformation is defined as::
 
@@ -1257,6 +1303,9 @@ class ProjectiveTransform(_HMatrixTransform):
 
         Number of source and destination coordinates must match.
 
+        In what follows, ``x`` refers to coordinates from the first coordinate
+        axis, and ``y`` refers to coordinates from the second coordinate axis.
+
         The transformation is defined as::
 
             X = (a0*x + a1*y + a2) / (c0*x + c1*y + 1)
@@ -1322,7 +1371,10 @@ class ProjectiveTransform(_HMatrixTransform):
 class AffineTransform(ProjectiveTransform):
     """Affine transformation.
 
-    Has the following form::
+    In what follows, ``x`` refers to coordinates from the first coordinate
+    axis, and ``y`` refers to coordinates from the second coordinate axis.
+
+    The transform has the following form::
 
         X = a0 * x + a1 * y + a2
           =   sx * x * [cos(rotation) + tan(shear_y) * sin(rotation)]
@@ -1334,7 +1386,8 @@ class AffineTransform(ProjectiveTransform):
             - sy * y * [tan(shear_x) * sin(rotation) - cos(rotation)]
             + translation_y
 
-    where ``sx`` and ``sy`` are scale factors in the x and y directions.
+    where ``sx`` and ``sy`` are scale factors in the x (first coordinate axis)
+    and y (second coordinate axis) directions.
 
     This is equivalent to applying the operations in the following order:
 
@@ -1548,7 +1601,7 @@ class AffineTransform(ProjectiveTransform):
         return self.params[0 : self.dimensionality, self.dimensionality]
 
 
-class PiecewiseAffineTransform(_GeometricTransform):
+class PiecewiseAffineTransform(GeometricTransform):
     """Piecewise affine transformation.
 
     Control points are used to define the mapping. The transform is based on
@@ -1597,7 +1650,7 @@ class PiecewiseAffineTransform(_GeometricTransform):
     >>> np.allclose(tform.inverse(dst), src)
     True
 
-    The estimation can fail - for example, if all the input or output points
+    The estimation can fail — for example, if all the input or output points
     are the same.  If this happens, you will get a transform that is not
     "truthy" - meaning that ``bool(tform)`` is ``False``:
 
@@ -1637,9 +1690,9 @@ class PiecewiseAffineTransform(_GeometricTransform):
 
         Parameters
         ----------
-        src : (N, D) array_like
+        src : array-like of shape (N, D)
             Source coordinates.
-        dst : (N, D) array_like
+        dst : array-like of shape (N, D)
             Destination coordinates.
 
         Returns
@@ -1803,9 +1856,12 @@ def _euler_rotation_matrix(angles, degrees=False):
 
 
 class EuclideanTransform(ProjectiveTransform):
-    """Euclidean transformation, also known as a rigid transform.
+    __doc__ = f"""Euclidean transformation, also known as a rigid transform.
 
-    Has the following form::
+    In what follows, ``x`` refers to coordinates from the first coordinate
+    axis, and ``y`` refers to coordinates from the second coordinate axis.
+
+    The transform has the following form::
 
         X = a0 * x - b0 * y + a1 =
           = x * cos(rotation) - y * sin(rotation) + a1
@@ -1832,19 +1888,20 @@ class EuclideanTransform(ProjectiveTransform):
 
     The implicit parameters are applied in the following order:
 
-    1. Rotation;
-    2. Translation.
+    1. Rotation
+    2. Translation
 
     Parameters
     ----------
     matrix : array_like of shape (K, K), with K=D+1 (D being the dimensionality), optional
         Homogeneous transformation matrix.
     rotation : float or sequence of float, optional
-        Rotation angle, clockwise, in radians. If given as a vector, it is
-        interpreted as Euler rotation angles [1]_. Only 2D (single rotation)
-        and 3D (Euler rotations) values are supported. For higher dimensions,
-        you must provide or estimate the transformation matrix instead, and
-        pass that as `matrix` above.
+        Rotation angle, in radians. See Notes for discussion of clockwise vs
+        anti-clockwise.  If given as a vector, it is interpreted as Euler
+        rotation angles [1]_. Only 2D (single rotation) and 3D (Euler
+        rotations) values are supported. For higher dimensions, you must
+        provide or estimate the transformation matrix instead, and pass that as
+        `matrix` above.
     translation : (x, y[, z, ...]) sequence of float, length D, optional
         Translation parameters for each axis.
     dimensionality : int, optional
@@ -1923,6 +1980,8 @@ class EuclideanTransform(ProjectiveTransform):
     Traceback (most recent call last):
       ...
     FailedEstimationAccessError: No attribute "params" for failed estimation ...
+
+    {_WARP_NOTES}
 
     References
     ----------
@@ -2064,9 +2123,12 @@ class EuclideanTransform(ProjectiveTransform):
 @_update_from_estimate_docstring
 @_deprecate_inherited_estimate
 class SimilarityTransform(EuclideanTransform):
-    """Similarity transformation.
+    __doc__ = f"""Similarity transformation.
 
-    Has the following form in 2D::
+    In what follows, ``x`` refers to coordinates from the first coordinate
+    axis, and ``y`` refers to coordinates from the second coordinate axis.
+
+    The transform has the following form in 2D::
 
         X = a0 * x - b0 * y + a1 =
           = s * x * cos(rotation) - s * y * sin(rotation) + a1
@@ -2086,9 +2148,9 @@ class SimilarityTransform(EuclideanTransform):
 
     The implicit parameters are applied in the following order:
 
-    1. Scale;
-    2. Rotation;
-    3. Translation.
+    1. Scale
+    2. Rotation
+    3. Translation
 
     Parameters
     ----------
@@ -2097,7 +2159,9 @@ class SimilarityTransform(EuclideanTransform):
     scale : float, optional
         Scale factor. Implemented only for 2D and 3D.
     rotation : float, optional
-        Rotation angle, clockwise, as radians.
+        Rotation angle, in radians. See Notes for discussion of clockwise vs
+        anti-clockwise.
+
         Implemented only for 2D and 3D. For 3D, this is given in ZYX Euler
         angles.
     translation : array_like of shape (D,), optional
@@ -2178,6 +2242,8 @@ class SimilarityTransform(EuclideanTransform):
     Traceback (most recent call last):
       ...
     FailedEstimationAccessError: No attribute "params" for failed estimation ...
+
+    {_WARP_NOTES}
     """
 
     # Whether to estimate scale during estimation.
@@ -2246,10 +2312,13 @@ class SimilarityTransform(EuclideanTransform):
             raise NotImplementedError('Scale is only implemented for 2D and 3D.')
 
 
-class PolynomialTransform(_GeometricTransform):
+class PolynomialTransform(GeometricTransform):
     """2D polynomial transformation.
 
-    Has the following form::
+    In what follows, ``x`` refers to coordinates from the first coordinate
+    axis, and ``y`` refers to coordinates from the second coordinate axis.
+
+    The transform has the following form::
 
         X = sum[j=0:order]( sum[i=0:j]( a_ji * x**(j - i) * y**i ))
         Y = sum[j=0:order]( sum[i=0:j]( b_ji * x**(j - i) * y**i ))
@@ -2326,6 +2395,9 @@ class PolynomialTransform(_GeometricTransform):
         with the total least-squares method.
 
         Number of source and destination coordinates must match.
+
+        In what follows, ``x`` refers to coordinates from the first coordinate
+        axis, and ``y`` refers to coordinates from the second coordinate axis.
 
         The transformation is defined as::
 
@@ -2496,6 +2568,9 @@ class PolynomialTransform(_GeometricTransform):
 
         Number of source and destination coordinates must match.
 
+        In what follows, ``x`` refers to coordinates from the first coordinate
+        axis, and ``y`` refers to coordinates from the second coordinate axis.
+
         The transformation is defined as::
 
             X = sum[j=0:order]( sum[i=0:j]( a_ji * x**(j - i) * y**i ))
@@ -2590,7 +2665,7 @@ def estimate_transform(ttype, src, dst, *args, **kwargs):
 
     Returns
     -------
-    tf : :class:`_GeometricTransform` or :class:`FailedEstimation`
+    tf : :class:`GeometricTransform` or :class:`FailedEstimation`
         An instance of the requested transformation if the estimation
         Otherwise, we return a special ``FailedEstimation`` object to signal a
         failed estimation. Testing the truth value of the failed estimation
