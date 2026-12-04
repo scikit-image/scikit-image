@@ -221,20 +221,24 @@ PRs anyway, so we don't mind merge commits.
 
 ## AI Policy
 
-scikit-image is technically complex, key research infrastructure;
-therefore, we place a high premium on correctness, and on the ease with which
-the code can be read and understood — by humans.
+scikit-image is technically complex, key research infrastructure; therefore, we
+place a high premium on correctness. But we also give high value to the ease
+with which the code can be read and understood — by humans, for reasons we will
+give below.
 
 By _readability_, we mean the extent to which humans reading the code can
 understand what the code is doing, and how it relates to the underlying ideas.
 
 We care about readability for two reasons:
 
-1. It is important to us that scikit-image continue to be a project fully
-   supported by human understanding and review. All code that reaches the
-   code-base should be fully understood and reviewed by a human. We care about
-   this because the project is a human enterprise, founded and driven by the
-   human desire for fruitful collaboration and work of high quality. We undertake to maintain these principles while we maintain the code.
+1. It is important to us that scikit-image continue to be a project that is
+   fully supported by human understanding and review. Both the human submitter
+   and the human reviewer should be able to understand and explain all changes
+   that reach the code-base, without using AI. We care about this because the
+   project is a human enterprise, founded and driven by the human desire for
+   fruitful collaboration on work of high quality, and for code that can
+   contribute to scientific discovery. We undertake to maintain these
+   principles while we maintain the code.
 2. We intend the code to be — as far as possible — _both_ an _implementation_
    of the underlying ideas, and an _explanation_ of the ideas. A human reader should be able to see the relationship of the code to the principles being applied by the code, and, as a result, better understand the algorithm. They should be able to see, by reading the code, that the algorithm is a correct implementation of the idea.
 
@@ -252,8 +256,8 @@ Of course, it's also possible for humans to produce code like that, but we need
 to deal with AI-obscurity and human obscurity in different ways, that we
 explain below.
 
-As a result — we need to know exactly how you have used AI in generating your
-contribution. Again, more detail below.
+Because of the above, we need to know exactly how you have used AI in
+generating your contribution. Again, more detail below.
 
 We now return to the difference between AI-obscurity and human-obscurity. Human
 obscurity it generally more tractable, because we (all of us) are long used to
