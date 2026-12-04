@@ -9,9 +9,9 @@ For newcomers: this document has a checklist of what we expect in a PR.
 ### AI disclosure
 
 <!--
-If AI was used in the preparation of this PR, please disclose how it was used.
+If you used AI at any stage in writing this this PR, please say how it was used.  Did you use it for investigation, for planning, for code generation?  To what extent have you reviewed AI-generated code and documentation?
 
-All interactions with reviewers must be performed by humans, including the submission of PRs.
+Please do not use AI to interact with reviewers, and do not use AI to submit the PR.
 
 Refer to our AI policy for more detail:
 https://scikit-image.org/docs/dev/development/contribute.html#ai-policy
