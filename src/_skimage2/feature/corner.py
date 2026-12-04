@@ -139,9 +139,9 @@ def _gaussian_derivative_kernel(sigma, order, truncate=8):
     ----------
     sigma : float
         Standard deviation of the Gaussian, in pixels. Must not be negative. A
-        `sigma` of 0 gives no smoothing. For orders 1 and 2 it gives the
-        central-difference kernels ``[-1/2, 0, 1/2]`` and ``[1, -2, 1]``
-        respectively.
+        `sigma` at or very near 0 gives no smoothing. For orders 1 and 2 those
+        are the central-difference kernels ``[-1/2, 0, 1/2]`` and ``[1, -2,
+        1]``.
     order : {0, 1, 2}
         Order of the derivative: 0 for the Gaussian itself, 1 for first
         derivative, 2 for second derivative.
@@ -199,8 +199,10 @@ def _gaussian_derivative_kernel(sigma, order, truncate=8):
     """
     if order not in (0, 1, 2):
         raise ValueError(f"order must be 0, 1 or 2, not {order}")
-    if sigma == 0:
-        # No smoothing: the limits of the kernels below as sigma -> 0.
+    # sigma == 0, and any sigma so small that the samples at ±1 underflow,
+    # are the central-difference limits of the kernels below. Past that point
+    # the ±1 taps are 0, so the order-1 and order-2 divisors below are 0.
+    if sigma == 0 or np.exp(-0.5 / sigma**2) == 0.0:
         return np.array([[0.0, 1.0, 0.0], [-0.5, 0.0, 0.5], [1.0, -2.0, 1.0]][order])
     # At least three samples: one sample has no first or second moment, so the
     # order-1 and order-2 constraints below could not be met. With three
@@ -450,9 +452,14 @@ def hessian_matrix(
             stacklevel=2,
         )
 
+    if not np.isscalar(sigma):
+        sigma = tuple(sigma)
+        if len(sigma) != image.ndim:
+            raise ValueError('sigma must have as many elements as image has axes')
+    if np.any(np.asarray(sigma) < 0):
+        raise ValueError("sigma must not be negative")
+
     if use_gaussian_derivatives:
-        if np.any(np.asarray(sigma) < 0):
-            raise ValueError("sigma must not be negative")
         H_elems = _hessian_matrix_with_gaussian(
             image, sigma=sigma, mode=mode, cval=cval
         )

@@ -384,8 +384,15 @@ def test_hessian_gaussian_constant_has_no_curvature(sigma):
     Put another way, a constant image should generate Hessian matrix entries
     near 0 (allowing for floating point precision).
     """
-    flat = np.full((48, 48), 0.4)  # Non-zero image.
+    # The frame must have pixels left after `_interior_slice` drops the border
+    # that the kernels can reach: the reach is int(8 * sigma + 0.5) + 1 = 25
+    # pixels at sigma 3, more than half of a 48-pixel frame. The margin below
+    # leaves an interior at least 16 pixels wide, at every sigma here.
+    size = 2 * (int(8 * sigma + 0.5) + 1) + 16
+    flat = np.full((size, size), 0.4)  # Non-zero image.
     inner = _interior_slice(2, sigma)
+    # Guard against the assert below passing vacuously on an empty slice.
+    assert flat[inner].size > 0
     # cval of 0 below does not match non-zero values in image, so does not
     # trigger flat image shortcut to exact 0 in code.
     for element in hessian_matrix(
@@ -500,6 +507,22 @@ def test_hessian_gaussian_rejects_negative_sigma(sigma):
     image = np.random.default_rng(0).random((8, 8))
     with pytest.raises(ValueError, match='sigma must not be negative'):
         hessian_matrix(image, sigma=sigma, use_gaussian_derivatives=True)
+
+
+@pytest.mark.parametrize('sigma', [(1.0,), (1.0, 1.0, 1.0)])
+def test_hessian_gaussian_rejects_sigma_with_wrong_length(sigma):
+    image = np.zeros((8, 8))
+    with pytest.raises(ValueError, match='as many elements as image has axes'):
+        hessian_matrix(image, sigma=sigma, use_gaussian_derivatives=True)
+
+
+@pytest.mark.parametrize('sigma', [1e-8, 1e-4])
+@pytest.mark.parametrize('order', [0, 1, 2])
+def test_gaussian_derivative_kernel_underflow_matches_sigma_zero(sigma, order):
+    assert_array_equal(
+        _gaussian_derivative_kernel(sigma, order),
+        _gaussian_derivative_kernel(0, order),
+    )
 
 
 def test_hessian_gaussian_sigma_zero_is_no_smoothing():
