@@ -132,24 +132,48 @@ def _gaussian_derivative_kernel(sigma, order, truncate=8):
     """Sampled 1-D Gaussian derivative with discrete moments restored.
 
     This routine generates discrete samples of a 1-D Gaussian (order 0), or of
-    its first (order 1) or second (order 2) derivative.  These discrete samples
-    form a kernel for correlation (see below), so that correlating an image
-    with a kernel gives the image convolved with the Gaussian or its
-    derivative.
+    its first (order 1) or second (order 2) derivative, for application with
+    ``scipy.ndimage.correlate1d``.
 
-    This is not as straightforward as taking the continuous formula for the
-    Gaussian or Gaussian-derivative, and sampling from that formula at integer
-    points. Doing this gives a kernel that responds to a constant image and can
-    give wrong curvature. Both faults show on the simplest images: the kernel
-    gives a non-zero second derivative for a constant image, and the wrong
-    value (it should be 1) for the parabola $x^2/2$. In contrast, the
-    continuous operator is exact on 1, $x$ and $x^2/2$. Therefore we repair
-    the sampled kernels by imposing the same results on the discrete kernel
-    values: ``sum(k) == 1`` for order 0, ``sum(k * x) == 1`` for order 1, and
-    ``sum(k) == 0`` together with ``sum(k * x**2) == 2`` for order 2.
+    Parameters
+    ----------
+    sigma : float
+        Standard deviation of the Gaussian, in pixels. Must not be negative. A
+        `sigma` of 0 gives no smoothing. For orders 1 and 2 it gives the
+        central-difference kernels ``[-1/2, 0, 1/2]`` and ``[1, -2, 1]``
+        respectively.
+    order : {0, 1, 2}
+        Order of the derivative: 0 for the Gaussian itself, 1 for first
+        derivative, 2 for second derivative.
+    truncate : float, optional
+        The kernel radius is ``int(truncate * sigma + 0.5)`` samples, set to 1
+        for resulting values less than 1.
 
-    From Lindeberg, Journal of Mathematical Imaging and Vision, 2024
-    (convolution form):
+    Returns
+    -------
+    kernel : ndarray of float64
+        The ``2 * radius + 1`` kernel values, for `ndi.correlate1d`.
+
+    Notes
+    -----
+    The routine generates corrected discrete samples from the Gaussian, or its
+    first or second derivative. These discrete samples form a kernel for
+    correlation (see below), so that correlating an image with a kernel gives
+    the image convolved with the Gaussian or its derivative.
+
+    Generating these samples is not as straightforward as taking the continuous
+    formula for the Gaussian or Gaussian derivative, and sampling from that formula
+    at integer points. Doing this gives a kernel that responds to a constant image
+    and can give wrong curvature. For example, the *continuous* Gaussian first
+    derivative kernel gives 0 for a constant signal, and 1 for a signal equal to
+    :math:`x`. The continuous Gaussian second derivative gives 0 for a constant
+    signal and 2 for a signal following :math:`x^2`. This is not true for
+    uncorrected discrete kernels. Therefore we repair the sampled kernels by
+    imposing the same results on the discrete kernel values: ``sum(k) == 1`` for
+    order 0, ``sum(k * x) == 1`` for order 1, and ``sum(k) == 0`` together with
+    ``sum(k * x**2) == 2`` for order 2.
+
+    From Lindeberg [1]_ (convolution form):
 
         g(x; σ) = 1/(σ √(2π)) exp(-x²/(2σ²)),  (the Gaussian).
         g_x = -(x/σ²) g,  (first derivative).
@@ -157,37 +181,51 @@ def _gaussian_derivative_kernel(sigma, order, truncate=8):
 
     The kernels here are for application with `ndi.correlate1d`, not
     `ndi.convolve1d`, so the kernels are left-right reversed compared to the
-    notation above.  This only matters for order=1 kernels, because order=0 and
-    order=2 kernels are even (symmetrical around the origin).  The order-1
+    notation above. This only matters for order=1 kernels, because order=0 and
+    order=2 kernels are even (symmetrical around the origin). The order-1
     kernel therefore uses the correlation sign ``+(x/σ²) g`` (the reverse of
     the convolution ``g_x`` above), then scales so ``sum(k * x) == 1``.
 
     The `on-taps <https://scikit-image.org/skimage-workbooks/on-taps>`_
     workbook discusses the order-2 center-rebuild route, its fine-sigma
-    behaviour, and the comparison to DIPlib mean subtract and to Lindeberg's
+    behavior, and the comparison to DIPlib mean subtract and to Lindeberg's
     discrete analogue.
+
+    References
+    ----------
+    .. [1] T. Lindeberg, "Discrete approximations of Gaussian smoothing and
+       Gaussian derivatives," J. Math. Imaging Vis., 66(5):759–800, 2024.
+       https://doi.org/10.1007/s10851-024-01196-9
     """
-    radius = int(truncate * sigma + 0.5)
+    if order not in (0, 1, 2):
+        raise ValueError(f"order must be 0, 1 or 2, not {order}")
+    if sigma == 0:
+        # No smoothing: the limits of the kernels below as sigma -> 0.
+        return np.array([[0.0, 1.0, 0.0], [-0.5, 0.0, 0.5], [1.0, -2.0, 1.0]][order])
+    # At least three samples: one sample has no first or second moment, so the
+    # order-1 and order-2 constraints below could not be met. With three
+    # samples they give [-1/2, 0, 1/2] and [1, -2, 1].
+    radius = max(int(truncate * sigma + 0.5), 1)
     x = np.arange(-radius, radius + 1, dtype=float)
     # Discrete sum sets sum(g) == 1 (below); the continuous 1/(sigma sqrt(2
-    # pi)) factor (above) cancels under that normalisation.
+    # pi)) factor (above) cancels under that normalization.
     g = np.exp(-(x**2) / (2 * sigma**2))
     g /= g.sum()
     if order == 0:
         return g
     if order == 1:
         # Correlation form = convolution g_x reversed in x; that flip is a
-        # no-op for even kernels (g, g_xx), where k_{-i} = k_i.  g_x is odd
-        # (k_{-i} = -k_i), so it satisfies sum(k) == 0 by construction.  See
+        # no-op for even kernels (g, g_xx), where k_{-i} = k_i. g_x is odd
+        # (k_{-i} = -k_i), so it satisfies sum(k) == 0 by construction. See
         # docstring.
         g_x = (x / sigma**2) * g
         return g_x / (g_x * x).sum()  # sum(k * x) == 1 constraint.
     g_xx = ((x**2 - sigma**2) / sigma**4) * g
     g_xx /= (g_xx * x**2).sum() / 2  # sum(k * x**2) == 2 constraint.
-    # sum(k) == 0 constraint.  The center value is at x == 0; set center value
-    # to minus the sum of the wings.  Because the center value is at x == 0, it
-    # does not enter sum(k * x**2) and cannot disturb that constraint.  See the
-    # workbook linked in the docstring.
+    # sum(k) == 0 constraint. The center value is at x == 0, so it does not
+    # enter sum(k * x**2) and cannot disturb that constraint; set the center
+    # value to minus the sum of the other values. See the workbook linked in
+    # the docstring.
     center = len(g_xx) // 2
     g_xx[center] = -(g_xx[:center].sum() + g_xx[center + 1 :].sum())
     return g_xx
@@ -255,8 +293,8 @@ def hessian_matrix(
         H = [Hrr Hrc]
             [Hrc Hcc]
 
-    which is computed by convolving the image with the second derivatives
-    of the Gaussian kernel in the respective r- and c-directions.
+    which is computed from derivatives of a Gaussian-smoothed image, in the
+    respective r- and c-directions.
 
     The implementation here also supports n-dimensional data.
 
@@ -264,9 +302,12 @@ def hessian_matrix(
     ----------
     image : ndarray
         Input image.
-    sigma : float
-        Standard deviation used for the Gaussian kernel, which is used as
-        weighting function for the auto-correlation matrix.
+    sigma : float or sequence of float
+        Standard deviation, in pixels, of the Gaussian that smooths the image,
+        or one value per axis. Must not be negative. ``sigma=0`` means no
+        smoothing. We suggest a `sigma` of about 1 or more; below that, the
+        result depends on how the signal between pixels is modeled. See Notes
+        for background on the choice of `sigma`.
     mode : {'constant', 'reflect', 'wrap', 'nearest', 'mirror'}, optional
         How to handle values outside the image borders.
     cval : float, optional
@@ -280,38 +321,95 @@ def hessian_matrix(
         dimension must always use 'rc' order.
     use_gaussian_derivatives : bool, optional
         Indicates whether the Hessian is computed by convolving with Gaussian
-        derivatives, or by a simple finite-difference operation.
+        derivatives, or by a simple finite-difference operation. The default,
+        ``None``, currently means ``False`` and gives a ``FutureWarning``; the
+        default will change to ``True`` in a future version.
 
     Returns
     -------
     H_elems : list of ndarray
-        Upper-diagonal elements of the hessian matrix for each pixel in the
-        input image. In 2D, this will be a three element list containing [Hrr,
-        Hrc, Hcc]. In nD, the list will contain ``(n**2 + n) / 2`` arrays.
+        Upper-diagonal elements of the Hessian matrix for each pixel in the
+        input image. In 2D, this will be a three-element list containing [Hrr,
+        Hrc, Hcc]. In nD, the list will contain ``n * (n + 1) // 2`` arrays.
 
     Notes
     -----
-    The distributive property of derivatives and convolutions allows us to
-    restate the derivative of an image, I, smoothed with a Gaussian kernel, G,
-    as the convolution of the image with the derivative of G.
+    The Hessian is defined for a continuous signal, but `image` contains only
+    samples of that signal. Many different continuous signals can pass through
+    the same samples. Some continuous signals have more high-frequency content,
+    and some have less. We cannot tell how much high-frequency content the
+    continuous signal might have had from the samples alone, and therefore
+    cannot compute the Hessian of the original continuous signal.
+
+    This function instead computes the Hessian of the signal smoothed by a
+    Gaussian of standard deviation `sigma`. The smoothing damps a frequency
+    :math:`\omega` (in radians per pixel) by :math:`\exp(-\sigma^2 \omega^2 /
+    2)`. That is, it suppresses high frequencies. `sigma` sets how smooth we
+    assume the signal to be. Once `sigma` is about 1.5 or more (see the values
+    below), the smoothed Hessian is, for all practical purposes, determined by
+    the image alone, and does not depend on our model of the underlying
+    continuous signal. By smoothing the image, `sigma` also sets the size of
+    the structures that the Hessian responds to. Structures much smaller than
+    `sigma` are suppressed. Feature detectors such as `skimage.filters.frangi`
+    use `sigma` in this way.
+
+    In signal processing, the Nyquist frequency is the limit for the
+    frequencies that samples can capture. For images, it is one cycle across
+    two pixels (:math:`\omega = \pi`). Content changing more rapidly than that
+    appears in the image as a slower, false pattern, an effect called aliasing.
+    Examples are a car wheel or a fan that seems to turn backward under a
+    strobe light, or moiré patterns on striped fabric in a photograph.
+
+    At the Nyquist frequency, the Hessian filter's response, relative to its
+    strongest response, is about 1 at ``sigma=0.5``, 0.1 at ``sigma=1``, 5e-4
+    at ``sigma=1.5``, and 1e-7 at ``sigma=2``. If `sigma` is small and the
+    underlying continuous signal had content near or above the Nyquist
+    frequency, the result depends on that unknown content. For content of
+    comparable amplitude, it can differ from the Hessian of the smoothed signal
+    by up to about that fraction of the strongest response. At small `sigma`,
+    implementations model this content differently, so different libraries will
+    likely give different results.
+
+    There are two options for the calculation, selected by
+    `use_gaussian_derivatives` values of ``True`` or ``False``. For background,
+    the convolution of an image :math:`I` with a Gaussian :math:`G` is:
 
     .. math::
 
-        \frac{\partial }{\partial x_i}(I * G) =
-        I * \left( \frac{\partial }{\partial x_i} G \right)
+        (I * G)(x) = \int I(t) \, G(x - t) \, dt.
 
-    When ``use_gaussian_derivatives`` is ``True``, each element is one separable
-    convolution with a sampled Gaussian derivative whose discrete moments have
-    been restored, so every axis is extended over the border exactly once.
+    The variable :math:`x` appears only in the argument of :math:`G`, so the
+    derivative :math:`\partial / \partial x` applies only to :math:`G`:
 
-    When ``use_gaussian_derivatives`` is ``False``, simple finite differences
-    on a Gaussian-smoothed image are used instead.
+    .. math::
+
+        \frac{\partial}{\partial x} (I * G)(x)
+        = \int I(t) \, G'(x - t) \, dt = (I * G')(x).
+
+    Because convolution is commutative, the roles can be swapped so that
+    :math:`x` appears only in :math:`I`, giving :math:`\partial (I * G) /
+    \partial x = I' * G`. But the form above is the more useful to us here:
+    :math:`I` is known only at the samples, so :math:`I'` is not, while
+    :math:`G'` is known analytically.
+
+    When ``use_gaussian_derivatives`` is ``True``, each element is one
+    separable convolution with sampled Gaussian derivatives, corrected so that
+    the derivative kernels give the exact derivatives of a constant, a ramp and
+    a parabola, and the smoothing kernel leaves a constant and a ramp
+    unchanged. Every axis is extended over the border exactly once. In 2D, for
+    example, :math:`H_{rr}` uses :math:`G''` along the rows and :math:`G` along
+    the columns, and :math:`H_{rc}` uses :math:`G'` along both.
+
+    When ``use_gaussian_derivatives`` is ``False``, the image is smoothed with
+    a Gaussian, and then `np.gradient` is applied twice. Here `mode` applies
+    only to the smoothing: `np.gradient` uses one-sided differences at the
+    image edges.
 
     .. versionchanged:: 0.27
         With ``use_gaussian_derivatives=True``, each element is computed in one
-        pass. The previous scheme differentiated twice, so the border rule was
-        applied twice and, below ``sigma`` of about 1, most of the curvature
-        was lost. ``order='xy'`` is the reversed element list.
+        pass. The previous scheme applied two first-derivative filters, so the
+        border rule was applied twice, and at ``sigma < 1`` the curvature was
+        underestimated.
 
     Examples
     --------
@@ -353,6 +451,8 @@ def hessian_matrix(
         )
 
     if use_gaussian_derivatives:
+        if np.any(np.asarray(sigma) < 0):
+            raise ValueError("sigma must not be negative")
         H_elems = _hessian_matrix_with_gaussian(
             image, sigma=sigma, mode=mode, cval=cval
         )

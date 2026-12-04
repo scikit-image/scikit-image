@@ -9,18 +9,19 @@ standards.
    ``coins``, greyscale ``astronaut``). Gaussian smoothing maps such a sum to
    another sum of the same form, so its Hessian is exact at every scale
    (``tests/gaussian_sum.py``, used through the ``gaussian_sum_images``
-   fixture). The amplitudes come from separable ridge least squares [2]; the
-   photograph only chooses them. Two measures compare the filter
-   with this standard: the largest error of any element, relative to the peak
-   (`max_relative_error`), and the relative RMS error of the whole matrix,
-   split into a common gain and the rest (`gain_and_shape_error`).
+   fixture). The amplitudes come from separable ridge least squares [2]; we use
+   the photograph to chooses amplitudes that best fit the photograph. Two
+   measures compare the filter with this standard: the largest error of any
+   element, relative to the peak (`max_relative_error`), and the relative RMS
+   error of the whole matrix, split into a common gain and the rest
+   (`gain_and_shape_error`).
 
 2. Lindeberg's scale-space sinusoid [3]. Smoothing at scale ``t = σ²`` damps a
-   wave of frequency ``ω`` by ``exp(−|ω|² t / 2)``, so the smoothed Hessian of a
-   plane wave is ``−ω ωᵀ exp(−|ω|² t / 2)`` times the wave. One impulse gives
+   wave of frequency ``ω`` by ``exp(−|ω|² t / 2)``, so the smoothed Hessian of
+   a plane wave is ``−ω ωᵀ exp(−|ω|² t / 2)`` times the wave. One impulse gives
    the filter's response at every frequency (`frequency_error`). The
    photographs carry little energy near the Nyquist frequency, so this is the
-   test that exposes aliasing there.
+   test that checks for aliasing there.
 
 3. The band-limited interpolant of a photograph with its ``mode='reflect'``
    extension [4]. The extension repeats with period twice the image size, so

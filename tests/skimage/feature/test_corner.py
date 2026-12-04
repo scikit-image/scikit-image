@@ -359,11 +359,13 @@ def test_hessian_gaussian_applies_the_boundary_rule_once(mode, cval):
     no_pad = hessian_matrix(image, **kwargs)
     pad_kwargs = {'mode': _NUMPY_PAD_MODE[mode]}
     if mode == 'constant' and cval:
-        # The order-2 taps are set to sum to 0, then scaled. In float64 the
-        # actual sum is about 1e-17, so a pad with values ~100 leaves about
-        # 1e-15 after applying the kernel. The next (smoothing, order=0) pass
-        # reads that tiny remaining pad at the image borders; the no_pad
-        # version enforces an outside value 0.
+        # In the padded image, a derivative pass over the pad of 99s gives
+        # values of about 1e-15, not exactly 0: the sum of 99 times the kernel
+        # values rounds in float64 (the kernel itself sums to about 1e-18).
+        # A following smoothing pass (order 0) reads those values at the image
+        # border, where the unpadded version uses an outside value of exactly
+        # 0.  Only Hrr has a derivative pass followed by a smoothing pass; the
+        # measured difference is about 2e-15.
         pad_kwargs['constant_values'] = cval
         test_func = partial(assert_allclose, atol=1e-14, rtol=0)
     bigger = np.pad(image, pad, **pad_kwargs)
@@ -497,6 +499,42 @@ def test_hessian_matrix_rejects_a_missing_or_short_axis(shape, gaussian):
     # The check runs before either derivative method.
     with pytest.raises(ValueError, match='at least one axis'):
         hessian_matrix(np.empty(shape), use_gaussian_derivatives=gaussian)
+
+
+@pytest.mark.parametrize('sigma', [-1.0, (1.0, -0.5)])
+def test_hessian_matrix_gaussian_derivatives_reject_negative_sigma(sigma):
+    image = np.random.default_rng(0).random((8, 8))
+    with pytest.raises(ValueError, match='sigma must not be negative'):
+        hessian_matrix(image, sigma=sigma, use_gaussian_derivatives=True)
+
+
+def test_hessian_matrix_gaussian_derivatives_sigma_zero_is_no_smoothing():
+    # sigma=0 gives central differences, the limit of the kernels as
+    # sigma -> 0; sigma=0.05 already gives the same kernels.
+    image = np.random.default_rng(0).random((8, 8))
+    Hrr, Hrc, Hcc = hessian_matrix(
+        image, sigma=0, mode='reflect', use_gaussian_derivatives=True
+    )
+    d1, d2 = [-0.5, 0.0, 0.5], [1.0, -2.0, 1.0]
+    np.testing.assert_allclose(Hrr, ndi.correlate1d(image, d2, axis=0, mode='reflect'))
+    np.testing.assert_allclose(Hcc, ndi.correlate1d(image, d2, axis=1, mode='reflect'))
+    expected_rc = ndi.correlate1d(
+        ndi.correlate1d(image, d1, axis=0, mode='reflect'), d1, axis=1, mode='reflect'
+    )
+    np.testing.assert_allclose(Hrc, expected_rc)
+    small = hessian_matrix(
+        image, sigma=0.05, mode='reflect', use_gaussian_derivatives=True
+    )
+    for got, near in zip((Hrr, Hrc, Hcc), small):
+        np.testing.assert_allclose(got, near, atol=1e-12)
+
+
+def test_hessian_matrix_finite_differences_accept_sigma_zero():
+    # sigma=0 means no smoothing: np.gradient twice on the image itself.
+    image = np.random.default_rng(0).random((8, 8))
+    H_elems = hessian_matrix(image, sigma=0, use_gaussian_derivatives=False)
+    gradients = np.gradient(image)
+    np.testing.assert_allclose(H_elems[1], np.gradient(gradients[0], axis=1))
 
 
 @pytest.mark.parametrize('use_gaussian_derivatives', [False, True])
