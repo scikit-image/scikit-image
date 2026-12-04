@@ -1,10 +1,18 @@
+from functools import reduce
 import numpy as np
 import pytest
-from numpy.testing import assert_almost_equal, assert_array_equal, assert_equal
+from numpy.testing import (
+    assert_allclose,
+    assert_almost_equal,
+    assert_array_equal,
+    assert_equal,
+)
+from scipy import ndimage as ndi
 
 from skimage import data, draw, img_as_float, measure
 from _skimage2._shared.testing import run_in_parallel
 from _skimage2._shared.utils import _supported_float_type
+from _skimage2.feature.corner import _gaussian_derivative_kernel
 from skimage.color import rgb2gray
 from skimage.feature import (
     corner_fast,
@@ -217,25 +225,6 @@ def test_hessian_matrix(dtype):
         hessian_matrix(square, sigma=0.1, order='rc')
 
 
-@pytest.mark.parametrize('use_gaussian_derivatives', [False, True])
-def test_hessian_matrix_order(use_gaussian_derivatives):
-    square = np.zeros((5, 5), dtype=float)
-    square[2, 2] = 4
-
-    Hxx, Hxy, Hyy = hessian_matrix(
-        square, sigma=0.1, order="xy", use_gaussian_derivatives=use_gaussian_derivatives
-    )
-
-    Hrr, Hrc, Hcc = hessian_matrix(
-        square, sigma=0.1, order="rc", use_gaussian_derivatives=use_gaussian_derivatives
-    )
-
-    # verify results are equivalent, just reversed in order
-    assert_array_equal(Hxx, Hcc)
-    assert_array_equal(Hxy, Hrc)
-    assert_array_equal(Hyy, Hrr)
-
-
 def test_hessian_matrix_3d():
     cube = np.zeros((5, 5, 5))
     cube[2, 2, 2] = 4
@@ -289,6 +278,295 @@ def test_hessian_matrix_3d_xy(use_gaussian_derivatives):
             order='nonexistant',
             use_gaussian_derivatives=use_gaussian_derivatives,
         )
+
+
+# ``np.pad`` spells two of the five boundary rules differently from
+# ``scipy.ndimage``. Matching them by name builds a different outside.
+_NUMPY_PAD_MODE = {
+    'nearest': 'edge',
+    'reflect': 'symmetric',
+    'mirror': 'reflect',
+    'constant': 'constant',
+    'wrap': 'wrap',
+}
+
+
+def _quadratic_image(size, ndim, curvatures):
+    """An image that is exactly a quadratic.
+
+    For 2D, the image values are multiples of r**2, c**2, and rc, where r and c
+    are image coordinates with 0 at image center; mutatis mutandis for 3D.
+    `curvatures` are the Hessian elements in the order `hessian_matrix` returns
+    them: the upper triangle, row by row.
+    """
+    center = size // 2
+    coords = [c - center for c in np.indices((size,) * ndim, dtype=float)]
+    pairs = zip(*np.triu_indices(ndim))
+    image = np.zeros((size,) * ndim, dtype=float)
+    for (i, j), value in zip(pairs, curvatures):
+        # Diagonal / 2 because the 2nd derivative of x ** 2 / 2 is 1.
+        value = value / 2 if i == j else value
+        image = image + value * coords[i] * coords[j]
+    return image
+
+
+def _interior_slice(ndim, sigma, truncate=8):
+    """Pixels whose kernels do not reach past the border."""
+    reach = int(truncate * np.max(sigma) + 0.5) + 1
+    return (slice(reach, -reach),) * ndim
+
+
+@pytest.mark.parametrize(
+    'sigma, ndim, size', [(0.1, 2, 81), ((1, 3), 2, 81), (1, 3, 41)]
+)
+def test_hessian_gaussian_exact_on_quadratic(sigma, ndim, size):
+    """The reported curvature is the curvature that built the picture."""
+    n_curvatures = ndim * (ndim + 1) // 2  # Size of upper triangle.
+    curvatures = [0.7, -0.4, 0.2, 1.3, 0.5, -0.9][:n_curvatures]
+    image = _quadratic_image(size, ndim, curvatures)
+    # Drop values where the kernel has read past the border.
+    inner = _interior_slice(ndim, sigma)
+    # Values grow with the square of the distance from the center, so a wider
+    # frame holds larger numbers. The tolerance scales with the largest of
+    # those values because the filter is linear.
+    tol = 1e-12 * max(np.abs(image).max(), 1)
+    got = hessian_matrix(image, sigma=sigma, use_gaussian_derivatives=True)
+    for i, expected in enumerate(curvatures):
+        assert_allclose(got[i][inner], expected, atol=tol, rtol=0)
+
+
+# boundary mode, cval pairs at which to test.
+BOUNDARY_PARAMS = (
+    ('nearest', 0),
+    ('reflect', 0),
+    ('mirror', 0),
+    ('constant', 0),
+    ('constant', 99),
+    ('wrap', 0),
+)
+
+
+@pytest.mark.parametrize('mode, cval', BOUNDARY_PARAMS)
+def test_hessian_gaussian_applies_the_boundary_rule_once(mode, cval):
+    """We extend each axis once with boundary conditions.
+
+    So, if we first impose the boundary conditions on each axis with padding,
+    calculate the Hessian, and then slice out the center corresponding to the
+    original image, we get the same answer as the standard no-pad case.
+    """
+    image = np.random.default_rng(0).random((48, 48))
+    pad = 24
+    kwargs = dict(sigma=2, mode=mode, cval=cval, use_gaussian_derivatives=True)
+    no_pad = hessian_matrix(image, **kwargs)
+    pad_kwargs = {'mode': _NUMPY_PAD_MODE[mode]}
+    if mode == 'constant':
+        pad_kwargs['constant_values'] = cval
+    atol = 0  # With rtol=0, atol=0 asks for exact equality.
+    if mode == 'constant' and cval:
+        # In the padded image, a derivative pass over the pad of 99s gives
+        # values of about 1e-15, not exactly 0: the sum of 99 times the kernel
+        # values rounds in float64 (the kernel itself sums to about 1e-18).
+        # A following smoothing pass (order 0) reads those values at the image
+        # border, where the unpadded version uses an outside value of exactly
+        # 0.  Only Hrr has a derivative pass followed by a smoothing pass; the
+        # measured difference is about 2e-15.
+        atol = 1e-14
+    bigger = np.pad(image, pad, **pad_kwargs)
+    padded = hessian_matrix(bigger, **kwargs)
+    for got, expected in zip(no_pad, padded):
+        assert_allclose(got, expected[pad:-pad, pad:-pad], atol=atol, rtol=0)
+
+
+@pytest.mark.parametrize('sigma', [0.1, 0.4, 1, 3])
+def test_hessian_gaussian_constant_has_no_curvature(sigma):
+    """A flat image has no curvature.
+
+    Put another way, a constant image should generate Hessian matrix entries
+    near 0 (allowing for floating point precision).
+    """
+    # The frame must have pixels left after `_interior_slice` drops the border
+    # that the kernels can reach: the reach is int(8 * sigma + 0.5) + 1 = 25
+    # pixels at sigma 3, more than half of a 48-pixel frame. The margin below
+    # leaves an interior at least 16 pixels wide, at every sigma here.
+    size = 2 * (int(8 * sigma + 0.5) + 1) + 16
+    flat = np.full((size, size), 0.4)  # Non-zero image.
+    inner = _interior_slice(2, sigma)
+    # Guard against the assert below passing vacuously on an empty slice.
+    assert flat[inner].size > 0
+    # cval of 0 below does not match non-zero values in image, so does not
+    # trigger flat image shortcut to exact 0 in code.
+    for element in hessian_matrix(
+        flat, sigma=sigma, mode='constant', cval=0, use_gaussian_derivatives=True
+    ):
+        assert_allclose(element[inner], 0, atol=1e-15)
+
+
+@pytest.mark.parametrize('ndim, size, tol', [(2, 48, 1e-14), (3, 12, 1e-12)])
+@pytest.mark.parametrize('mode, cval', BOUNDARY_PARAMS)
+def test_hessian_gaussian_matches_one_nd_correlation(ndim, size, tol, mode, cval):
+    """Each element matches one correlation with outer product of its kernels.
+
+    This tests boundary handling.  The `hessian_matrix` code applies 1D kernels
+    sequentially, because they are separable.  Here we use one n-D kernel
+    directly.  We test that the sequential 1D and n-D kernels give the same
+    results for the same boundary conditions, and therefore, that the 1D case
+    (that we are using) handles boundary conditions correctly.
+    """
+    image = np.random.default_rng(0).random((size,) * ndim)
+    sigma = 2.0
+    got = hessian_matrix(
+        image, sigma=sigma, mode=mode, cval=cval, use_gaussian_derivatives=True
+    )
+    # n-D and 1D have different order of operations - leading to different
+    # rounding error, that shows up for large cval.
+    if mode == 'constant' and cval:
+        tol *= cval
+    kernels = [_gaussian_derivative_kernel(sigma, order) for order in (0, 1, 2)]
+    for element, (ax0, ax1) in zip(got, zip(*np.triu_indices(ndim))):
+        # Derivative order along each axis: one for each time it is in the pair.
+        orders = np.bincount([ax0, ax1], minlength=ndim)
+        kernel = reduce(np.multiply.outer, [kernels[order] for order in orders])
+        expected = ndi.correlate(image, kernel, mode=mode, cval=cval)
+        assert_allclose(element, expected, atol=tol, rtol=0)
+
+
+@pytest.mark.parametrize('dtype', [np.float32, np.float64])
+def test_hessian_gaussian_constant_matching_cval_is_exactly_zero(dtype):
+    """Test short-circuit return of exact zero with flat image, matching cval"""
+    # There is a wrinkle here, that float32(0.1) != float64(0.1), so `cval`
+    # must be compared in the image dtype.
+    flat = np.full((16, 16), 0.1, dtype=dtype)
+    H_elems = hessian_matrix(
+        flat, sigma=1, mode='constant', cval=0.1, use_gaussian_derivatives=True
+    )
+    for element in H_elems:
+        assert element.dtype == dtype
+        # Short circuit exact 0 for flat image where cval=image value.
+        assert_array_equal(element, 0)
+
+
+@pytest.mark.parametrize(
+    'sigma, rel_tol',
+    [
+        # Measured error / peak: 1.1e-6 at sigma 1 (the previous scheme,
+        # before 0.27, gave 4.5e-3), and 1.5e-13 at sigma 2.
+        (1, 1e-5),
+        (2, 1e-11),
+    ],
+)
+def test_hessian_gaussian_matches_analytic_blob(sigma, rel_tol):
+    """Use image of a single wide Gaussian blob, test against analytic result"""
+    width, size = 6.0, 161
+    center = size // 2
+    r, c = [x - center for x in np.indices((size, size), dtype=float)]
+    blob = np.exp(-(r**2 + c**2) / (2 * width**2))
+    spread = np.sqrt(width**2 + sigma**2)
+    smoothed = (width**2 / spread**2) * np.exp(-(r**2 + c**2) / (2 * spread**2))
+    truth = [  # Analytic Hessian.
+        smoothed * (r**2 - spread**2) / spread**4,
+        smoothed * (r * c) / spread**4,
+        smoothed * (c**2 - spread**2) / spread**4,
+    ]
+    # Test interior only.
+    inner = _interior_slice(2, sigma)
+    tol = rel_tol * max(np.abs(t).max() for t in truth)
+    got = hessian_matrix(blob, sigma=sigma, use_gaussian_derivatives=True)
+    for i, expected in enumerate(truth):
+        assert_allclose(got[i][inner], expected[inner], atol=tol, rtol=0)
+
+
+@pytest.mark.parametrize('use_gaussian_derivatives', [False, True])
+def test_hessian_matrix_of_a_non_finite_constant_is_nan(use_gaussian_derivatives):
+    # inf - inf is undefined, so a constant of inf has NaN curvature.
+    flat = np.full((12, 12), np.inf)
+    with np.errstate(invalid='ignore'):
+        H_elems = hessian_matrix(
+            flat,
+            sigma=1,
+            mode='reflect',
+            use_gaussian_derivatives=use_gaussian_derivatives,
+        )
+    for element in H_elems:
+        assert np.all(np.isnan(element))
+
+
+@pytest.mark.parametrize('shape', [(), (5, 1)])
+@pytest.mark.parametrize('use_gaussian_derivatives', (True, False))
+def test_hessian_matrix_rejects_a_missing_or_short_axis(
+    shape, use_gaussian_derivatives
+):
+    # The check runs before either derivative method.
+    with pytest.raises(ValueError, match='at least one axis'):
+        hessian_matrix(
+            np.empty(shape), use_gaussian_derivatives=use_gaussian_derivatives
+        )
+
+
+@pytest.mark.parametrize('sigma', [-1.0, (1.0, -0.5)])
+def test_hessian_gaussian_rejects_negative_sigma(sigma):
+    image = np.random.default_rng(0).random((8, 8))
+    with pytest.raises(ValueError, match='sigma must not be negative'):
+        hessian_matrix(image, sigma=sigma, use_gaussian_derivatives=True)
+
+
+@pytest.mark.parametrize('sigma', [(1.0,), (1.0, 1.0, 1.0)])
+def test_hessian_gaussian_rejects_sigma_with_wrong_length(sigma):
+    image = np.zeros((8, 8))
+    with pytest.raises(ValueError, match='as many elements as image has axes'):
+        hessian_matrix(image, sigma=sigma, use_gaussian_derivatives=True)
+
+
+@pytest.mark.parametrize('sigma', [1e-8, 1e-4])
+@pytest.mark.parametrize('order', [0, 1, 2])
+def test_gaussian_derivative_kernel_underflow_matches_sigma_zero(sigma, order):
+    assert_array_equal(
+        _gaussian_derivative_kernel(sigma, order),
+        _gaussian_derivative_kernel(0, order),
+    )
+
+
+def test_hessian_gaussian_sigma_zero_is_no_smoothing():
+    # sigma=0 gives central differences, the limit of the kernels as
+    # sigma -> 0; sigma=0.05 already gives the same kernels.
+    image = np.random.default_rng(0).random((8, 8))
+    Hrr, Hrc, Hcc = hessian_matrix(
+        image, sigma=0, mode='reflect', use_gaussian_derivatives=True
+    )
+    d1, d2 = [-0.5, 0.0, 0.5], [1.0, -2.0, 1.0]
+    assert_allclose(Hrr, ndi.correlate1d(image, d2, axis=0, mode='reflect'))
+    assert_allclose(Hcc, ndi.correlate1d(image, d2, axis=1, mode='reflect'))
+    expected_rc = ndi.correlate1d(
+        ndi.correlate1d(image, d1, axis=0, mode='reflect'), d1, axis=1, mode='reflect'
+    )
+    assert_allclose(Hrc, expected_rc)
+    small = hessian_matrix(
+        image, sigma=0.05, mode='reflect', use_gaussian_derivatives=True
+    )
+    for got, near in zip((Hrr, Hrc, Hcc), small):
+        assert_allclose(got, near, atol=1e-12)
+
+
+def test_hessian_matrix_finite_differences_sigma_zero_is_no_smoothing():
+    # sigma=0 means no smoothing: np.gradient twice on the image itself.
+    image = np.random.default_rng(0).random((8, 8))
+    H_elems = hessian_matrix(image, sigma=0, use_gaussian_derivatives=False)
+    dr, dc = np.gradient(image)
+    h_rr = np.gradient(dr, axis=0)
+    h_cc = np.gradient(dc, axis=1)
+    h_rc = np.gradient(dr, axis=1)
+    for actual, expected in zip(H_elems, (h_rr, h_rc, h_cc)):
+        assert_allclose(actual, expected)
+
+
+@pytest.mark.parametrize('use_gaussian_derivatives', [False, True])
+def test_hessian_matrix_order_is_a_reversal(use_gaussian_derivatives):
+    """``order='xy'`` is the reversed ``rc`` list, including at the border."""
+    image = np.random.default_rng(0).random((48, 48))
+    kwargs = dict(sigma=1, use_gaussian_derivatives=use_gaussian_derivatives)
+    rc = hessian_matrix(image, order='rc', **kwargs)
+    xy = hessian_matrix(image, order='xy', **kwargs)
+    for got, expected in zip(xy, rc[::-1]):
+        assert_array_equal(got, expected)
 
 
 @pytest.mark.parametrize('dtype', [np.float16, np.float32, np.float64])
@@ -464,19 +742,30 @@ def test_square_image():
 
     # Harris
     results = peak_local_max(
-        corner_harris(im, method='k'), min_distance=10, threshold_rel=0
+        corner_harris(im, method='k'),
+        exclude_border=10,
+        min_distance=10,
+        threshold_rel=0,
     )
     # interest at corner
     assert len(results) == 1
 
     results = peak_local_max(
-        corner_harris(im, method='eps'), min_distance=10, threshold_rel=0
+        corner_harris(im, method='eps'),
+        exclude_border=10,
+        min_distance=10,
+        threshold_rel=0,
     )
     # interest at corner
     assert len(results) == 1
 
     # Shi-Tomasi
-    results = peak_local_max(corner_shi_tomasi(im), min_distance=10, threshold_rel=0)
+    results = peak_local_max(
+        corner_shi_tomasi(im),
+        exclude_border=10,
+        min_distance=10,
+        threshold_rel=0,
+    )
     # interest at corner
     assert len(results) == 1
 
@@ -514,23 +803,34 @@ def test_noisy_square_image():
     im = im + rng.uniform(size=im.shape) * 0.2
 
     # Moravec
-    results = peak_local_max(corner_moravec(im), min_distance=10, threshold_rel=0)
+    results = peak_local_max(
+        corner_moravec(im), exclude_border=10, min_distance=10, threshold_rel=0
+    )
     # undefined number of interest points
     assert results.any()
 
     # Harris
     results = peak_local_max(
-        corner_harris(im, method='k'), min_distance=10, threshold_rel=0
+        corner_harris(im, method='k'),
+        exclude_border=10,
+        min_distance=10,
+        threshold_rel=0,
     )
     assert len(results) == 1
     results = peak_local_max(
-        corner_harris(im, method='eps'), min_distance=10, threshold_rel=0
+        corner_harris(im, method='eps'),
+        exclude_border=10,
+        min_distance=10,
+        threshold_rel=0,
     )
     assert len(results) == 1
 
     # Shi-Tomasi
     results = peak_local_max(
-        corner_shi_tomasi(im, sigma=1.5), min_distance=10, threshold_rel=0
+        corner_shi_tomasi(im, sigma=1.5),
+        exclude_border=10,
+        min_distance=10,
+        threshold_rel=0,
     )
     assert len(results) == 1
 
@@ -543,11 +843,15 @@ def test_squared_dot():
     # Moravec fails
 
     # Harris
-    results = peak_local_max(corner_harris(im), min_distance=10, threshold_rel=0)
+    results = peak_local_max(
+        corner_harris(im), exclude_border=10, min_distance=10, threshold_rel=0
+    )
     assert (results == np.array([[6, 6]])).all()
 
     # Shi-Tomasi
-    results = peak_local_max(corner_shi_tomasi(im), min_distance=10, threshold_rel=0)
+    results = peak_local_max(
+        corner_shi_tomasi(im), exclude_border=10, min_distance=10, threshold_rel=0
+    )
     assert (results == np.array([[6, 6]])).all()
 
 
@@ -763,7 +1067,9 @@ def test_corner_fast_astronaut():
             [223, 375],
         ]
     )
-    actual = corner_peaks(corner_fast(img, 12, 0.3), min_distance=10, threshold_rel=0)
+    actual = corner_peaks(
+        corner_fast(img, 12, 0.3), exclude_border=10, min_distance=10, threshold_rel=0
+    )
     assert_array_equal(actual, expected)
 
 
@@ -783,7 +1089,11 @@ def test_corner_orientations_even_shape_error():
 def test_corner_orientations_astronaut():
     img = rgb2gray(data.astronaut())
     corners = corner_peaks(
-        corner_fast(img, 11, 0.35), min_distance=10, threshold_abs=0, threshold_rel=0.1
+        corner_fast(img, 11, 0.35),
+        exclude_border=10,
+        min_distance=10,
+        threshold_abs=0,
+        threshold_rel=0.1,
     )
     expected = np.array(
         [

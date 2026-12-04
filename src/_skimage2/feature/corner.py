@@ -1,5 +1,3 @@
-import functools
-import math
 from itertools import combinations_with_replacement
 
 import numpy as np
@@ -130,94 +128,160 @@ def structure_tensor(image, sigma=1, mode='constant', cval=0, order='rc'):
     return A_elems
 
 
-def _hessian_matrix_with_gaussian(image, sigma=1, mode='reflect', cval=0, order='rc'):
-    """Compute the Hessian via convolutions with Gaussian derivatives.
+def _gaussian_derivative_kernel(sigma, order, truncate=8):
+    """Sampled 1-D Gaussian derivative with discrete moments restored.
 
-    In 2D, the Hessian matrix is defined as:
-        H = [Hrr Hrc]
-            [Hrc Hcc]
-
-    which is computed by convolving the image with the second derivatives
-    of the Gaussian kernel in the respective r- and c-directions.
-
-    The implementation here also supports n-dimensional data.
+    This routine generates discrete samples of a 1-D Gaussian (order 0), or of
+    its first (order 1) or second (order 2) derivative, for application with
+    ``scipy.ndimage.correlate1d``.
 
     Parameters
     ----------
-    image : ndarray
-        Input image.
-    sigma : float or sequence of float, optional
-        Standard deviation used for the Gaussian kernel, which sets the
-        amount of smoothing in terms of pixel-distances. It is
-        advised to not choose a sigma much less than 1.0, otherwise
-        aliasing artifacts may occur.
-    mode : {'constant', 'reflect', 'wrap', 'nearest', 'mirror'}, optional
-        How to handle values outside the image borders.
-    cval : float, optional
-        Used in conjunction with mode 'constant', the value outside
-        the image boundaries.
-    order : {'rc', 'xy'}, optional
-        This parameter allows for the use of reverse or forward order of
-        the image axes in gradient computation. 'rc' indicates the use of
-        the first axis initially (Hrr, Hrc, Hcc), whilst 'xy' indicates the
-        usage of the last axis initially (Hxx, Hxy, Hyy)
+    sigma : float
+        Standard deviation of the Gaussian, in pixels. Must not be negative. A
+        `sigma` at or very near 0 gives no smoothing. For orders 1 and 2 those
+        are the central-difference kernels ``[-1/2, 0, 1/2]`` and ``[1, -2,
+        1]``.
+    order : {0, 1, 2}
+        Order of the derivative: 0 for the Gaussian itself, 1 for first
+        derivative, 2 for second derivative.
+    truncate : float, optional
+        The kernel radius is ``int(truncate * sigma + 0.5)`` samples, set to 1
+        for resulting values less than 1.
 
     Returns
     -------
-    H_elems : list of ndarray
-        Upper-diagonal elements of the hessian matrix for each pixel in the
-        input image. In 2D, this will be a three element list containing [Hrr,
-        Hrc, Hcc]. In nD, the list will contain ``(n**2 + n) / 2`` arrays.
+    kernel : ndarray of float64
+        The ``2 * radius + 1`` kernel values, for `ndi.correlate1d`.
 
+    Notes
+    -----
+    The routine generates corrected discrete samples from the Gaussian, or its
+    first or second derivative. These discrete samples form a kernel for
+    correlation (see below), so that correlating an image with a kernel gives
+    the image convolved with the Gaussian or its derivative.
+
+    Generating these samples is not as straightforward as taking the continuous
+    formula for the Gaussian or Gaussian derivative, and sampling from that formula
+    at integer points. Doing this gives a kernel that responds to a constant image
+    and can give wrong curvature. For example, the *continuous* Gaussian first
+    derivative kernel gives 0 for a constant signal, and 1 for a signal equal to
+    :math:`x`. The continuous Gaussian second derivative gives 0 for a constant
+    signal and 2 for a signal following :math:`x^2`. This is not true for
+    uncorrected discrete kernels. Therefore we repair the sampled kernels by
+    imposing the same results on the discrete kernel values: ``sum(k) == 1`` for
+    order 0, ``sum(k * x) == 1`` for order 1, and ``sum(k) == 0`` together with
+    ``sum(k * x**2) == 2`` for order 2.
+
+    From Lindeberg [1]_ (convolution form):
+
+        g(x; σ) = 1/(σ √(2π)) exp(-x²/(2σ²)),  (the Gaussian).
+        g_x = -(x/σ²) g,  (first derivative).
+        g_xx = ((x² − σ²)/σ⁴) g  (second derivative).
+
+    The kernels here are for application with `ndi.correlate1d`, not
+    `ndi.convolve1d`, so the kernels are left-right reversed compared to the
+    notation above. This only matters for order=1 kernels, because order=0 and
+    order=2 kernels are even (symmetrical around the origin). The order-1
+    kernel therefore uses the correlation sign ``+(x/σ²) g`` (the reverse of
+    the convolution ``g_x`` above), then scales so ``sum(k * x) == 1``.
+
+    The `on-taps <https://scikit-image.org/skimage-workbooks/on-taps>`_
+    workbook discusses the order-2 center-rebuild route, its fine-sigma
+    behavior, and the comparison to DIPlib mean subtract and to Lindeberg's
+    discrete analogue.
+
+    References
+    ----------
+    .. [1] T. Lindeberg, "Discrete approximations of Gaussian smoothing and
+       Gaussian derivatives," J. Math. Imaging Vis., 66(5):759–800, 2024.
+       https://doi.org/10.1007/s10851-024-01196-9
     """
-    image = img_as_float(image)
-    float_dtype = _supported_float_type(image.dtype)
-    image = image.astype(float_dtype, copy=False)
-    if image.ndim > 2 and order == "xy":
-        raise ValueError("order='xy' is only supported for 2D images.")
-    if order not in ["rc", "xy"]:
-        raise ValueError(f"unrecognized order: {order}")
+    if order not in (0, 1, 2):
+        raise ValueError(f"order must be 0, 1 or 2, not {order}")
+    # sigma == 0, and any sigma so small that the samples at ±1 underflow,
+    # are the central-difference limits of the kernels below. Past that point
+    # the ±1 taps are 0, so the order-1 and order-2 divisors below are 0.
+    if sigma == 0 or np.exp(-0.5 / sigma**2) == 0.0:
+        return np.array([[0.0, 1.0, 0.0], [-0.5, 0.0, 0.5], [1.0, -2.0, 1.0]][order])
+    # At least three samples: one sample has no first or second moment, so the
+    # order-1 and order-2 constraints below could not be met. With three
+    # samples they give [-1/2, 0, 1/2] and [1, -2, 1].
+    radius = max(int(truncate * sigma + 0.5), 1)
+    x = np.arange(-radius, radius + 1, dtype=float)
+    # Discrete sum sets sum(g) == 1 (below); the continuous 1/(sigma sqrt(2
+    # pi)) factor (above) cancels under that normalization.
+    g = np.exp(-(x**2) / (2 * sigma**2))
+    g /= g.sum()
+    if order == 0:
+        return g
+    if order == 1:
+        # Correlation form = convolution g_x reversed in x; that flip is a
+        # no-op for even kernels (g, g_xx), where k_{-i} = k_i. g_x is odd
+        # (k_{-i} = -k_i), so it satisfies sum(k) == 0 by construction. See
+        # docstring.
+        g_x = (x / sigma**2) * g
+        return g_x / (g_x * x).sum()  # sum(k * x) == 1 constraint.
+    g_xx = ((x**2 - sigma**2) / sigma**4) * g
+    g_xx /= (g_xx * x**2).sum() / 2  # sum(k * x**2) == 2 constraint.
+    # sum(k) == 0 constraint. The center value is at x == 0, so it does not
+    # enter sum(k * x**2) and cannot disturb that constraint; set the center
+    # value to minus the sum of the other values. See the workbook linked in
+    # the docstring.
+    center = len(g_xx) // 2
+    g_xx[center] = -(g_xx[:center].sum() + g_xx[center + 1 :].sum())
+    return g_xx
+
+
+def _hessian_matrix_with_gaussian(image, sigma=1, mode='reflect', cval=0):
+    """Hessian elements from one pass of moment-corrected kernels.
+
+    ``image`` must already be in a supported float dtype; `hessian_matrix`
+    converts and checks it.
+    """
+    ndim = image.ndim
+    value = image.flat[0]
+    # The cast rounds a NumPy float64 `cval`, so float32 0.1 matches np.float64(0.1).
+    if np.all(image == value) and (
+        mode != 'constant' or image.dtype.type(cval) == value
+    ):
+        # A finite constant has no curvature; for inf, inf - inf is undefined.
+        out = 0 if np.isfinite(value) else np.nan
+        n_elements = ndim * (ndim + 1) // 2
+        return [np.full_like(image, out) for _ in range(n_elements)]
 
     if np.isscalar(sigma):
-        sigma = (sigma,) * image.ndim
+        sigma = (float(sigma),) * ndim
 
-    # This function uses `scipy.ndimage.gaussian_filter` with the order
-    # argument to compute convolutions. For example, specifying
-    # ``order=[1, 0]`` would apply convolution with a first-order derivative of
-    # the Gaussian along the first axis and simple Gaussian smoothing along the
-    # second.
-
-    # For small sigma, the SciPy Gaussian filter suffers from aliasing and edge
-    # artifacts, given that the filter will approximate a sinc or sinc
-    # derivative which only goes to 0 very slowly (order 1/n**2). Thus, we use
-    # a much larger truncate value to reduce any edge artifacts.
-    truncate = 8 if all(s > 1 for s in sigma) else 100
-    sq1_2 = 1 / math.sqrt(2)
-    sigma_scaled = tuple(sq1_2 * s for s in sigma)
-    common_kwargs = dict(sigma=sigma_scaled, mode=mode, cval=cval, truncate=truncate)
-    gaussian_ = functools.partial(ndi.gaussian_filter, **common_kwargs)
-
-    # Apply two successive first order Gaussian derivative operations, as
-    # detailed in:
-    # https://dsp.stackexchange.com/questions/78280/are-scipy-second-order-gaussian-derivatives-correct
-
-    # 1.) First order along one axis while smoothing (order=0) along the other
-    ndim = image.ndim
-
-    # orders in 2D = ([1, 0], [0, 1])
-    #        in 3D = ([1, 0, 0], [0, 1, 0], [0, 0, 1])
-    #        etc.
-    orders = tuple([0] * d + [1] + [0] * (ndim - d - 1) for d in range(ndim))
-    gradients = [gaussian_(image, order=orders[d]) for d in range(ndim)]
-
-    # 2.) apply the derivative along another axis as well
-    axes = range(ndim)
-    if order == 'xy':
-        axes = reversed(axes)
-    H_elems = [
-        gaussian_(gradients[ax0], order=orders[ax1])
-        for ax0, ax1 in combinations_with_replacement(axes, 2)
-    ]
+    # Kept in float64: `correlate1d` applies weights in float64, and rounding
+    # them would break the moments the kernels impose.
+    kernels = {}
+    for axis in range(ndim):
+        for derivative_order in (0, 1, 2):
+            kernels[(axis, derivative_order)] = _gaussian_derivative_kernel(
+                sigma[axis], derivative_order
+            )
+    H_elems = []
+    # Upper triangle of the Hessian, row by row.
+    for ax0, ax1 in zip(*np.triu_indices(ndim)):
+        # Each axis is differentiated once for each time it is in the pair.
+        orders = np.bincount([ax0, ax1], minlength=ndim)
+        element = image
+        # mode='constant' puts the image in a plane of `cval`. Outside the
+        # image, a pass gives its kernel's sum times the outside value: an
+        # order-0 kernel (sum 1) keeps `cval`; order 1 or 2 (sum 0) gives 0.
+        pass_cval = cval
+        for axis, derivative_order in enumerate(orders):
+            element = ndi.correlate1d(
+                element,
+                kernels[(axis, derivative_order)],
+                axis=axis,
+                mode=mode,
+                cval=pass_cval,
+            )
+            if derivative_order:  # Orders 1 and 2 return 0 for constant.
+                pass_cval = 0 * pass_cval  # 0, or nan for a non-finite cval.
+        H_elems.append(element)
     return H_elems
 
 
@@ -231,8 +295,8 @@ def hessian_matrix(
         H = [Hrr Hrc]
             [Hrc Hcc]
 
-    which is computed by convolving the image with the second derivatives
-    of the Gaussian kernel in the respective r- and c-directions.
+    which is computed from derivatives of a Gaussian-smoothed image, in the
+    respective r- and c-directions.
 
     The implementation here also supports n-dimensional data.
 
@@ -240,9 +304,12 @@ def hessian_matrix(
     ----------
     image : ndarray
         Input image.
-    sigma : float
-        Standard deviation used for the Gaussian kernel, which is used as
-        weighting function for the auto-correlation matrix.
+    sigma : float or sequence of float
+        Standard deviation, in pixels, of the Gaussian that smooths the image,
+        or one value per axis. Must not be negative. ``sigma=0`` means no
+        smoothing. We suggest a `sigma` of about 1 or more; below that, the
+        result depends on how the signal between pixels is modeled. See Notes
+        for background on the choice of `sigma`.
     mode : {'constant', 'reflect', 'wrap', 'nearest', 'mirror'}, optional
         How to handle values outside the image borders.
     cval : float, optional
@@ -256,32 +323,95 @@ def hessian_matrix(
         dimension must always use 'rc' order.
     use_gaussian_derivatives : bool, optional
         Indicates whether the Hessian is computed by convolving with Gaussian
-        derivatives, or by a simple finite-difference operation.
+        derivatives, or by a simple finite-difference operation. The default,
+        ``None``, currently means ``False`` and gives a ``FutureWarning``; the
+        default will change to ``True`` in a future version.
 
     Returns
     -------
     H_elems : list of ndarray
-        Upper-diagonal elements of the hessian matrix for each pixel in the
-        input image. In 2D, this will be a three element list containing [Hrr,
-        Hrc, Hcc]. In nD, the list will contain ``(n**2 + n) / 2`` arrays.
-
+        Upper-diagonal elements of the Hessian matrix for each pixel in the
+        input image. In 2D, this will be a three-element list containing [Hrr,
+        Hrc, Hcc]. In nD, the list will contain ``n * (n + 1) // 2`` arrays.
 
     Notes
     -----
-    The distributive property of derivatives and convolutions allows us to
-    restate the derivative of an image, I, smoothed with a Gaussian kernel, G,
-    as the convolution of the image with the derivative of G.
+    The Hessian is defined for a continuous signal, but `image` contains only
+    samples of that signal. Many different continuous signals can pass through
+    the same samples. Some continuous signals have more high-frequency content,
+    and some have less. We cannot tell how much high-frequency content the
+    continuous signal might have had from the samples alone, and therefore
+    cannot compute the Hessian of the original continuous signal.
+
+    This function instead computes the Hessian of the signal smoothed by a
+    Gaussian of standard deviation `sigma`. The smoothing damps a frequency
+    :math:`\omega` (in radians per pixel) by :math:`\exp(-\sigma^2 \omega^2 /
+    2)`. That is, it suppresses high frequencies. `sigma` sets how smooth we
+    assume the signal to be. Once `sigma` is about 1.5 or more (see the values
+    below), the smoothed Hessian is, for all practical purposes, determined by
+    the image alone, and does not depend on our model of the underlying
+    continuous signal. By smoothing the image, `sigma` also sets the size of
+    the structures that the Hessian responds to. Structures much smaller than
+    `sigma` are suppressed. Feature detectors such as `skimage.filters.frangi`
+    use `sigma` in this way.
+
+    In signal processing, the Nyquist frequency is the limit for the
+    frequencies that samples can capture. For images, it is one cycle across
+    two pixels (:math:`\omega = \pi`). Content changing more rapidly than that
+    appears in the image as a slower, false pattern, an effect called aliasing.
+    Examples are a car wheel or a fan that seems to turn backward under a
+    strobe light, or moiré patterns on striped fabric in a photograph.
+
+    At the Nyquist frequency, the Hessian filter's response, relative to its
+    strongest response, is about 1 at ``sigma=0.5``, 0.1 at ``sigma=1``, 5e-4
+    at ``sigma=1.5``, and 1e-7 at ``sigma=2``. If `sigma` is small and the
+    underlying continuous signal had content near or above the Nyquist
+    frequency, the result depends on that unknown content. For content of
+    comparable amplitude, it can differ from the Hessian of the smoothed signal
+    by up to about that fraction of the strongest response. At small `sigma`,
+    implementations model this content differently, so different libraries will
+    likely give different results.
+
+    There are two options for the calculation, selected by
+    `use_gaussian_derivatives` values of ``True`` or ``False``. For background,
+    the convolution of an image :math:`I` with a Gaussian :math:`G` is:
 
     .. math::
 
-        \frac{\partial }{\partial x_i}(I * G) =
-        I * \left( \frac{\partial }{\partial x_i} G \right)
+        (I * G)(x) = \int I(t) \, G(x - t) \, dt.
 
-    When ``use_gaussian_derivatives`` is ``True``, this property is used to
-    compute the second order derivatives that make up the Hessian matrix.
+    The variable :math:`x` appears only in the argument of :math:`G`, so the
+    derivative :math:`\partial / \partial x` applies only to :math:`G`:
 
-    When ``use_gaussian_derivatives`` is ``False``, simple finite differences
-    on a Gaussian-smoothed image are used instead.
+    .. math::
+
+        \frac{\partial}{\partial x} (I * G)(x)
+        = \int I(t) \, G'(x - t) \, dt = (I * G')(x).
+
+    Because convolution is commutative, the roles can be swapped so that
+    :math:`x` appears only in :math:`I`, giving :math:`\partial (I * G) /
+    \partial x = I' * G`. But the form above is the more useful to us here:
+    :math:`I` is known only at the samples, so :math:`I'` is not, while
+    :math:`G'` is known analytically.
+
+    When ``use_gaussian_derivatives`` is ``True``, each element is one
+    separable convolution with sampled Gaussian derivatives, corrected so that
+    the derivative kernels give the exact derivatives of a constant, a ramp and
+    a parabola, and the smoothing kernel leaves a constant and a ramp
+    unchanged. Every axis is extended over the border exactly once. In 2D, for
+    example, :math:`H_{rr}` uses :math:`G''` along the rows and :math:`G` along
+    the columns, and :math:`H_{rc}` uses :math:`G'` along both.
+
+    When ``use_gaussian_derivatives`` is ``False``, the image is smoothed with
+    a Gaussian, and then `np.gradient` is applied twice. Here `mode` applies
+    only to the smoothing: `np.gradient` uses one-sided differences at the
+    image edges.
+
+    .. versionchanged:: 0.27
+        With ``use_gaussian_derivatives=True``, each element is computed in one
+        pass. The previous scheme applied two first-derivative filters, so the
+        border rule was applied twice, and at ``sigma < 1`` the curvature was
+        underestimated.
 
     Examples
     --------
@@ -306,6 +436,11 @@ def hessian_matrix(
         raise ValueError("order='xy' is only supported for 2D images.")
     if order not in ["rc", "xy"]:
         raise ValueError(f"unrecognized order: {order}")
+    if image.ndim == 0 or any(length < 2 for length in image.shape):
+        raise ValueError(
+            "image must have at least one axis, and at least 2 elements along "
+            "every axis"
+        )
 
     if use_gaussian_derivatives is None:
         use_gaussian_derivatives = False
@@ -317,24 +452,26 @@ def hessian_matrix(
             stacklevel=2,
         )
 
+    if not np.isscalar(sigma):
+        sigma = tuple(sigma)
+        if len(sigma) != image.ndim:
+            raise ValueError('sigma must have as many elements as image has axes')
+    if np.any(np.asarray(sigma) < 0):
+        raise ValueError("sigma must not be negative")
+
     if use_gaussian_derivatives:
-        return _hessian_matrix_with_gaussian(
-            image, sigma=sigma, mode=mode, cval=cval, order=order
+        H_elems = _hessian_matrix_with_gaussian(
+            image, sigma=sigma, mode=mode, cval=cval
         )
-
-    gaussian_filtered = gaussian(image, sigma=sigma, mode=mode, cval=cval)
-
-    gradients = np.gradient(gaussian_filtered)
-    axes = range(image.ndim)
-
-    if order == 'xy':
-        axes = reversed(axes)
-
-    H_elems = [
-        np.gradient(gradients[ax0], axis=ax1)
-        for ax0, ax1 in combinations_with_replacement(axes, 2)
-    ]
-    return H_elems
+    else:
+        # Finite differences: smooth, then np.gradient twice.
+        gradients = np.gradient(gaussian(image, sigma=sigma, mode=mode, cval=cval))
+        H_elems = [
+            np.gradient(gradients[ax0], axis=ax1)
+            for ax0, ax1 in zip(*np.triu_indices(image.ndim))
+        ]
+    # Each element is computed in rc order, so 'xy' is a relabelling.
+    return H_elems[::-1] if order == 'xy' else H_elems
 
 
 def hessian_matrix_det(image, sigma=1, approximate=True):
