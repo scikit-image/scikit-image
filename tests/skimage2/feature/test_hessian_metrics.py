@@ -1,34 +1,66 @@
-"""Accuracy of ``hessian_matrix`` against closed-form Hessians.
+"""Accuracy of ``hessian_matrix`` against exact Hessians.
 
-``hessian_matrix(..., use_gaussian_derivatives=True)`` filters each axis once,
-with a sampled Gaussian derivative whose discrete moments have been restored.
-These tests measure how close that discrete filter stays to three continuous
-standards.
+``hessian_matrix(..., use_gaussian_derivatives=True)`` correlates each axis
+once with a sampled Gaussian derivative (see ``_gaussian_derivative_kernel``).
+The tests here compare its output with three references whose smoothed
+Hessian is known exactly.
 
-1. Mobahi's Gaussian RBF sums [1], fitted to photographs (``camera``,
-   ``coins``, greyscale ``astronaut``). Gaussian smoothing maps such a sum to
-   another sum of the same form, so its Hessian is exact at every scale
-   (``tests/gaussian_sum.py``, used through the ``gaussian_sum_images``
-   fixture). The amplitudes come from separable ridge least squares [2]; we use
-   the photograph to chooses amplitudes that best fit the photograph. Two
-   measures compare the filter with this standard: the largest error of any
-   element, relative to the peak (`max_relative_error`), and the relative RMS
-   error of the whole matrix, split into a common gain and the rest
-   (`gain_and_shape_error`).
+Background: images as sums of sinusoids
+---------------------------------------
 
-2. Lindeberg's scale-space sinusoid [3]. Smoothing at scale ``t = σ²`` damps a
-   wave of frequency ``ω`` by ``exp(−|ω|² t / 2)``, so the smoothed Hessian of
-   a plane wave is ``−ω ωᵀ exp(−|ω|² t / 2)`` times the wave. One impulse gives
-   the filter's response at every frequency (`frequency_error`). The
-   photographs carry little energy near the Nyquist frequency, so this is the
-   test that checks for aliasing there.
+Any image can be written as a sum of sinusoids of different frequencies; this
+is the Fourier decomposition of the image. We measure the frequency ω of a
+sinusoid in radians per pixel, so the sinusoid ``cos(ω x)`` repeats every
+``2π / ω`` pixels. The fastest sinusoid that pixels can accurately represent
+(and then only as a cosine) goes +1, −1, +1, … and so repeats every 2 pixels:
+its frequency, ``ω = π``, is the Nyquist frequency.
 
-3. The band-limited interpolant of a photograph with its ``mode='reflect'``
-   extension [4]. The extension repeats with period twice the image size, so
-   its interpolant is a finite Fourier series, and the smoothed Hessian of
-   that series is exact (`reflect_band_limited_hessian`). This standard applies
-   to the photographs themselves, and the filter with ``mode='reflect'`` reads
-   the same extension, so it scores every pixel, the border included.
+Sinusoids are useful here because smoothing and differentiating do not change
+the shape of a sinusoid, only its size:
+
+* Smoothing ``cos(ω x)`` with a Gaussian of standard deviation σ gives
+  ``exp(−σ² ω² / 2) cos(ω x)``. Slow sinusoids (small ω) pass almost unchanged,
+  and fast sinusoids have reduced amplitude.
+* Differentiating ``cos(ω x)`` twice gives ``−ω² cos(ω x)``.
+
+So the smoothed second derivative of ``cos(ω x)`` is the same sinusoid
+multiplied by ``−ω² exp(−σ² ω² / 2)``. That multiplier is the *frequency
+response* of the ideal filter at ω. In 2D, the sinusoid ``cos(ω_r r + ω_c c)``
+has smoothed Hessian element ``H_ij`` equal to the sinusoid times
+``−ω_i ω_j exp(−σ² (ω_r² + ω_c²) / 2)`` [3]. The filter is linear, so for an
+image that is a sum of sinusoids, the output is the sum of the filtered
+sinusoids. The frequency response therefore describes the filter completely.
+
+The three references
+--------------------
+1. Sums of Gaussian blobs, fitted to photographs (``camera``, ``coins`` and
+   greyscale ``astronaut``). Smoothing a Gaussian blob gives another Gaussian
+   blob, so the smoothed Hessian of such a sum has a closed form at every
+   pixel and every σ [1] (``tests/gaussian_sum.py``, used through the
+   ``gaussian_sum_images`` fixture). The blob amplitudes are chosen to fit each
+   photograph, by separable ridge least squares [2]. Two measures compare the
+   filter with this reference: the largest error of any element, relative to
+   the peak (`max_relative_error`), and the relative RMS error of the whole
+   matrix, split into a common gain and the rest (`gain_and_shape_error`).
+
+2. The frequency response. One bright pixel in a dark frame (an *impulse*)
+   contains every frequency in equal amounts. The filter's output for an
+   impulse is its own kernel, and the FFT of that output is the filter's
+   frequency response at every frequency the frame holds
+   (`frequency_error`). The test compares it with the exact response above.
+   The Gaussian sums have little content near the Nyquist frequency, so this
+   test covers the frequencies they miss.
+
+3. The band-limited version of a photograph [4]. Many continuous images pass
+   through the same pixels. Among them, take the one made only of sinusoids up
+   to the Nyquist frequency. To fix the edges, mirror the image at each edge,
+   as ``mode='reflect'`` does. The mirrored image repeats every two image
+   widths, so it is exactly a finite sum of sinusoids, which the FFT finds.
+   Smoothing and differentiating each sinusoid is then exact (multiply it by
+   its frequency response), and adding the sinusoids back gives the exact
+   smoothed Hessian of that continuous image (`reflect_band_limited_hessian`).
+   The filter with ``mode='reflect'`` sees the same mirrored image, so this
+   reference scores every pixel, the border included.
 
 See https://scikit-image.org/skimage-workbooks/on-gaussian-sum-images.
 
@@ -90,19 +122,23 @@ FROBENIUS_WEIGHTS = (1, 2, 1)  # Hrr, Hrc, Hcc: Hrc is in the matrix twice
 def gain_and_shape_error(got, truth, sigma):
     """Relative RMS error of the whole Hessian, split into gain and shape.
 
-    With the Frobenius inner product summed over the pixels inside the frame,
+    The *gain* error says how much ``got`` is too large or too small overall,
+    by one factor for every element and pixel. The *shape* error is the rest:
+    the part of the error that no single factor explains. A gain error changes
+    every eigenvalue by the same factor, so it leaves the eigenvectors and the
+    ratios of the eigenvalues alone.
+
+    In detail, sum over the pixels inside the frame with the Frobenius inner
+    product
 
         <A, B> = Σ_x (A_rr B_rr + 2 A_rc B_rc + A_cc B_cc),
 
-    the relative RMS error is ``E = ‖got − truth‖ / ‖truth‖``. At one pixel
-    ``‖H‖²`` is ``λ₁² + λ₂²``, so ``E`` does not change when the image axes
-    rotate, and each pixel counts in proportion to its curvature.
-
-    ``g = <got, truth> / ‖truth‖²`` is the one gain that best scales ``truth``
-    onto ``got``. The residual ``got − g truth`` is orthogonal to ``truth``,
-    so ``E² = (g − 1)² + S²`` with ``S = ‖got − g truth‖ / ‖truth‖``. A gain
-    error scales every eigenvalue alike and leaves eigenvectors and eigenvalue
-    ratios alone; ``S`` is the error that no one gain explains.
+    in which ``A_rc`` counts twice because it is in the matrix twice. At one
+    pixel ``‖H‖²`` is ``λ₁² + λ₂²``, so the measure does not change when the
+    image axes rotate. ``g = <got, truth> / ‖truth‖²`` is the factor that best
+    scales ``truth`` onto ``got``. The residual ``got − g truth`` is orthogonal
+    to ``truth``, so the relative error ``E = ‖got − truth‖ / ‖truth‖``
+    splits as ``E² = (g − 1)² + S²``, with ``S = ‖got − g truth‖ / ‖truth‖``.
 
     Returns ``(g − 1, S)``.
     """
@@ -120,19 +156,20 @@ def gain_and_shape_error(got, truth, sigma):
 
 
 def frequency_error(sigma, band, size=257):
-    """Largest error of the filter's frequency response for ``|ω| ≤ band × π``.
+    """Largest error of the filter's frequency response, for ``|ω| ≤ band × π``.
 
-    The exact response of element ``(i, j)`` is
-    ``−ω_i ω_j exp(−|ω|² σ² / 2)`` [3]. The measured response is the FFT of
-    the filter's response to an impulse on the centre pixel of an odd frame,
-    with zeros outside it (``mode='constant'``); 257 pixels hold an 8-sigma
-    kernel at sigma 4. ``ifftshift`` moves the centre pixel to the origin that
-    ``fft2`` expects. Each impulse response is symmetric about the centre, so
-    its FFT is real to rounding.
+    1. Put an impulse (a single 1) on the center pixel of an odd-sized frame
+       of zeros, and filter it with ``mode='constant'``. The output is the
+       filter's kernel; 257 pixels hold an 8-sigma kernel at sigma 4.
+    2. Take the FFT of each output. ``ifftshift`` first moves the center pixel
+       to index 0, where ``fft2`` puts the origin. Each kernel is symmetric
+       about its center, so its FFT is real, apart from rounding.
+    3. Compare with the exact response ``−ω_i ω_j exp(−σ² |ω|² / 2)`` at the
+       same frequencies, keeping only frequencies with ``|ω| ≤ band × π``.
+       ``band`` is a fraction of the Nyquist frequency.
 
     The error is divided by the peak of the exact ``Hrr`` response, so it is
     relative to the largest response, not to the response at each frequency.
-    ``band`` is a fraction of the Nyquist frequency.
     """
     impulse = np.zeros((size, size))
     impulse[size // 2, size // 2] = 1
@@ -151,25 +188,36 @@ def frequency_error(sigma, band, size=257):
 
 
 def _reflect_operator(n, sigma, order):
-    """Matrix from ``n`` pixels to the smoothed derivative of ``order``, ``mode='reflect'``.
+    """Matrix from ``n`` pixels to the smoothed derivative of ``order``.
 
-    ``reflect`` extends the pixels ``f_0 … f_{n−1}`` evenly about the half-pixel
-    points, so the extension has period ``2n`` and pixel ``q`` appears at ``q``
-    and at ``2n − 1 − q``. Its band-limited interpolant is the Fourier series
-    of that period. Smoothing by ``σ`` and differentiating ``order`` times
-    multiplies the coefficient at frequency ``ω`` by
-    ``(iω)^order exp(−σ² ω² / 2)``. At the Nyquist frequency the even
-    interpolant holds ``cos(π t)``, not ``exp(iπ t)``, so the response there
-    is its real part. The inverse DFT of the response is the derivative
-    kernel summed over the period; each output sums it from both copies of
-    each pixel.
+    For each pixel, the matrix gives the smoothed derivative of the
+    band-limited image that ``mode='reflect'`` implies:
+
+    1. Mirror the pixels ``f_0 … f_{n−1}`` at each end, as ``mode='reflect'``
+       does: ``f_{n−1}, …, f_0`` follows ``f_{n−1}``. The result repeats every
+       ``2n`` pixels, and pixel ``q`` appears at positions ``q`` and
+       ``2n − 1 − q`` in each period.
+    2. A signal that repeats every ``2n`` pixels is exactly a sum of ``2n``
+       sinusoids, at the frequencies that ``np.fft.fftfreq(2n)`` gives (times
+       2π). Smoothing by σ and differentiating ``order`` times multiplies the
+       sinusoid at ω by ``(iω)^order exp(−σ² ω² / 2)``. The factor ``i``
+       records the shift that differentiating gives a sinusoid: the derivative
+       of a cosine is a sine.
+    3. The inverse FFT of those multipliers is the smoothed derivative
+       kernel, wrapped around the period. Each output pixel adds the kernel's
+       contributions from both copies of each input pixel.
+
+    At the Nyquist frequency there is a single sinusoid, which goes +1, −1, +1, …
+    at the pixels. We take it to be ``cos(π t)``, the choice that is
+    symmetric and real, so only the real part of the multiplier applies there.
     """
     period = 2 * n
     omega = 2 * np.pi * np.fft.fftfreq(period)
     response = (1j * omega) ** order * np.exp(-(sigma**2) * omega**2 / 2)
-    response[n] = response[n].real
+    response[n] = response[n].real  # The Nyquist sinusoid is cos(π t).
     kernel = np.real(np.fft.ifft(response))
-    p = np.arange(n)
+    p = np.arange(n)  # Output pixel (rows) and input pixel (columns).
+    # Input pixel q sits at q, and at 2n − 1 − q in the mirrored copy.
     return (
         kernel[(p[:, None] - p[None, :]) % period]
         + kernel[(p[:, None] + p[None, :] + 1) % period]
@@ -270,30 +318,34 @@ def test_rms_matches_mobahi_rbf_photographs(
     ],
 )
 def test_matches_lindeberg_frequency_response(sigma, band, floor):
-    """Frequency response within ``floor`` of Lindeberg's, for ``|ω| ≤ band·π``.
+    """Frequency response within ``floor`` of the exact one, for ``|ω| ≤ band·π``.
 
-    Sampling the continuous kernel aliases high frequencies, and the error
-    grows toward Nyquist. At sigma 1 the test runs twice: to half Nyquist,
-    where the measured error is about ``4e-4``, and to Nyquist, where it is
-    about ``9.4e-2``. The full band is the content of a photograph that the
-    Gaussian-sum images lack. By Parseval's theorem, the RMS error on any image
-    is at most the largest response error times the RMS of the image, so this
-    case bounds the sigma 1 error on real images, in RMS. At sigma 2 and 4 the
-    test runs to Nyquist, with errors of about ``1e-7`` and ``1e-12``. At
-    sigma 4 the exact response near Nyquist is numerically zero, so there the
-    test bounds spurious response, not relative accuracy.
+    Sampling the continuous kernel misrepresents frequencies near Nyquist, so
+    the error grows toward Nyquist. At sigma 1 the test runs twice: up to half
+    of Nyquist, where the measured error is about ``4e-4``, and up to Nyquist,
+    where it is about ``9.4e-2``. The full band covers the content of a
+    photograph that the Gaussian-sum images lack.
+
+    The filter is linear, so its error on any image is the response error at
+    each frequency, weighted by how much of that frequency the image holds.
+    The RMS error on an image is therefore at most the largest response error
+    times the RMS of the image (Parseval's theorem), and the full-band case
+    bounds the sigma 1 error on real images, in RMS. At sigma 2 and 4 the test
+    runs to Nyquist, with errors of about ``1e-7`` and ``1e-12``. At sigma 4
+    the exact response near Nyquist is numerically zero, so there the test
+    bounds spurious response, not relative accuracy.
     """
     assert frequency_error(sigma, band) < floor
 
 
 def test_reflect_band_limited_hessian_of_a_gaussian():
-    """The ``reflect`` standard is exact for a Gaussian far from the border.
+    """The ``reflect`` reference is exact for a Gaussian far from the border.
 
-    A Gaussian of width ``s`` smoothed by ``σ`` is a Gaussian of variance
-    ``v = s² + σ²``, scaled by ``s² / v``, and its Hessian is closed form. The
-    Gaussian here is about zero at the border, so the extension does not
-    change it, and its spectrum is about zero at Nyquist. The measured error
-    is about ``3e-15``.
+    A Gaussian of standard deviation ``s``, smoothed by σ, is a Gaussian of
+    variance ``v = s² + σ²``, scaled by ``s² / v``, and its Hessian has a
+    closed form. The Gaussian here is almost zero at the border, so mirroring
+    does not change it, and it has almost no content at the Nyquist
+    frequency. The measured error is about ``3e-15``.
     """
     x = np.arange(96) - 47.3
     r, c = x[:, None], x[None, :]
@@ -321,13 +373,13 @@ def test_reflect_band_limited_hessian_of_a_gaussian():
     ],
 )
 def test_matches_band_limited_reflect_photographs(photographs, name, sigma, floor):
-    """Largest element error against the band-limited ``reflect`` standard.
+    """Largest element error against the band-limited ``reflect`` reference.
 
-    The error is over every pixel, border included. The measured errors are
-    about ``1.4e-2`` to ``2.0e-2`` at sigma 1, ``5e-9`` to ``8e-9`` at sigma 2,
-    and ``8e-13`` at sigma 4. At sigma 1 this is larger than the error against
-    the Gaussian sums, because a photograph has content near Nyquist that the
-    sums lack; the frequency-response test bounds that content.
+    The error is over every pixel, the border included. The measured errors
+    are about ``1.4e-2`` to ``2.0e-2`` at sigma 1, ``5e-9`` to ``8e-9`` at
+    sigma 2, and ``8e-13`` at sigma 4. At sigma 1 the error is larger than
+    against the Gaussian sums, because a photograph has content near Nyquist
+    that the sums lack; the frequency-response test bounds that content.
     """
     image = photographs[name]
     truth = reflect_band_limited_hessian(image, sigma)
