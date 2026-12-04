@@ -11,7 +11,7 @@ from _skimage2._shared.utils import _supported_float_type
 from skimage.measure import (
     centroid,
     inertia_tensor,
-    inertia_tensor_eigvals,
+    inertia_tensor_eigenvalues,
     moments,
     moments_central,
     moments_coords,
@@ -313,7 +313,7 @@ def test_inertia_tensor_2d(dtype):
     assert T[0, 0] > T[1, 1]
     np.testing.assert_allclose(T[0, 1], 0)
 
-    v0, v1 = inertia_tensor_eigvals(image, T=T)
+    v0, v1 = inertia_tensor_eigenvalues(image, T=T)
     assert v0.dtype == expected_dtype
     assert v1.dtype == expected_dtype
     np.testing.assert_allclose(np.sqrt(v0 / v1), 3, rtol=0.01, atol=0.05)
@@ -344,7 +344,7 @@ def test_inertia_tensor_3d():
     )
 
 
-def test_inertia_tensor_eigvals():
+def test_inertia_tensor_eigenvalues():
     # Floating point precision problems could make a positive
     # semidefinite matrix have an eigenvalue that is very slightly
     # negative.  Check that we have caught and fixed this problem.
@@ -356,5 +356,5 @@ def test_inertia_tensor_eigvals():
         ]
     )
     # mu = np.array([[3, 0, 98], [0, 14, 0], [2, 0, 98]])
-    eigvals = inertia_tensor_eigvals(image=image)
+    eigvals = inertia_tensor_eigenvalues(image=image)
     assert min(eigvals) >= 0

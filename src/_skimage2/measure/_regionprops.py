@@ -53,7 +53,7 @@ PROPS = {
     'HuMoments': 'moments_hu',
     'Image': 'image',
     'InertiaTensor': 'inertia_tensor',
-    'InertiaTensorEigvals': 'inertia_tensor_eigvals',
+    'InertiaTensorEigvals': 'inertia_tensor_eigenvalues',
     'IntensityImage': 'image_intensity',
     'intensity_image': 'image_intensity',
     'Label': 'label',
@@ -118,7 +118,7 @@ COL_DTYPES = {
     'image_filled': object,
     'image_intensity': object,
     'inertia_tensor': float,
-    'inertia_tensor_eigvals': float,
+    'inertia_tensor_eigenvalues': float,
     'intensity_max': float,
     'intensity_mean': float,
     'intensity_median': float,
@@ -259,12 +259,12 @@ def only2d(method):
     return func2d
 
 
-def _inertia_eigvals_to_axes_lengths_3D(inertia_tensor_eigvals):
+def _inertia_eigvals_to_axes_lengths_3D(inertia_tensor_eigenvalues):
     """Compute ellipsoid axis lengths from inertia tensor eigenvalues.
 
     Parameters
     ----------
-    inertia_tensor_eigvals : Sequence of float
+    inertia_tensor_eigenvalues : Sequence of float
         A sequence of 3 floating point eigenvalues, sorted in descending order.
 
     Returns
@@ -296,7 +296,9 @@ def _inertia_eigvals_to_axes_lengths_3D(inertia_tensor_eigvals):
     """
     axis_lengths = []
     for ax in range(2, -1, -1):
-        w = sum(v * -1 if i == ax else v for i, v in enumerate(inertia_tensor_eigvals))
+        w = sum(
+            v * -1 if i == ax else v for i, v in enumerate(inertia_tensor_eigenvalues)
+        )
         w = max(0, w)  # numerical errors can lead to small negative values
         axis_lengths.append(sqrt(10 * w))
     return axis_lengths
@@ -505,7 +507,7 @@ class RegionProperties:
     @property
     @only2d
     def eccentricity(self):
-        l1, l2 = self.inertia_tensor_eigvals
+        l1, l2 = self.inertia_tensor_eigenvalues
         if l1 == 0:
             return 0
         return sqrt(1 - l2 / l1)
@@ -563,8 +565,8 @@ class RegionProperties:
 
     @property
     @_cached
-    def inertia_tensor_eigvals(self):
-        return _moments.inertia_tensor_eigvals(self.image, T=self.inertia_tensor)
+    def inertia_tensor_eigenvalues(self):
+        return _moments.inertia_tensor_eigenvalues(self.image, T=self.inertia_tensor)
 
     @property
     @_cached
@@ -619,11 +621,11 @@ class RegionProperties:
     @property
     def axis_major_length(self):
         if self._ndim == 2:
-            l1 = self.inertia_tensor_eigvals[0]
+            l1 = self.inertia_tensor_eigenvalues[0]
             return 4 * sqrt(l1)
         elif self._ndim == 3:
             # equivalent to _inertia_eigvals_to_axes_lengths_3D(ev)[0]
-            ev = self.inertia_tensor_eigvals
+            ev = self.inertia_tensor_eigenvalues
             l2 = 10 * (ev[0] + ev[1] - ev[2])
             return sqrt(max(0, l2))
         else:
@@ -632,11 +634,11 @@ class RegionProperties:
     @property
     def axis_minor_length(self):
         if self._ndim == 2:
-            l2 = self.inertia_tensor_eigvals[-1]
+            l2 = self.inertia_tensor_eigenvalues[-1]
             return 4 * sqrt(l2)
         elif self._ndim == 3:
             # equivalent to _inertia_eigvals_to_axes_lengths_3D(ev)[-1]
-            ev = self.inertia_tensor_eigvals
+            ev = self.inertia_tensor_eigenvalues
             l2 = 10 * (-ev[0] + ev[1] + ev[2])
             # numerical errors can lead to small negative values
             return sqrt(max(0, l2))
@@ -897,12 +899,12 @@ def _props_to_dict(regions, properties=('label', 'bbox'), separator='-'):
     >>> label_image = measure.label(image > 110, connectivity=image.ndim)
     >>> proplist = measure.regionprops(label_image, image)
     >>> props = _props_to_dict(proplist, properties=['label', 'inertia_tensor',
-    ...                                              'inertia_tensor_eigvals'])
+    ...                                              'inertia_tensor_eigenvalues'])
     >>> props  # doctest: +ELLIPSIS +SKIP
     {'label': array([ 1,  2, ...]), ...
      'inertia_tensor-0-0': array([  4.012...e+03,   8.51..., ...]), ...
      ...,
-     'inertia_tensor_eigvals-1': array([  2.67...e+02,   2.83..., ...])}
+     'inertia_tensor_eigenvalues-1': array([  2.67...e+02,   2.83..., ...])}
 
     The resulting dictionary can be directly passed to pandas, if installed, to
     obtain a clean DataFrame:
@@ -910,7 +912,7 @@ def _props_to_dict(regions, properties=('label', 'bbox'), separator='-'):
     >>> import pandas as pd  # doctest: +SKIP
     >>> data = pd.DataFrame(props)  # doctest: +SKIP
     >>> data.head()  # doctest: +SKIP
-       label  inertia_tensor-0-0  ...  inertia_tensor_eigvals-1
+       label  inertia_tensor-0-0  ...  inertia_tensor_eigenvalues-1
     0      1         4012.909888  ...                267.065503
     1      2            8.514739  ...                  2.834806
     2      3            0.666667  ...                  0.000000
@@ -1082,12 +1084,12 @@ def regionprops_table(
     >>> label_image = measure.label(image > 110, connectivity=image.ndim)
     >>> props = measure.regionprops_table(label_image, image,
     ...                           properties=['label', 'inertia_tensor',
-    ...                                       'inertia_tensor_eigvals'])
+    ...                                       'inertia_tensor_eigenvalues'])
     >>> props  # doctest: +ELLIPSIS +SKIP
     {'label': array([ 1,  2, ...]), ...
      'inertia_tensor-0-0': array([  4.012...e+03,   8.51..., ...]), ...
      ...,
-     'inertia_tensor_eigvals-1': array([  2.67...e+02,   2.83..., ...])}
+     'inertia_tensor_eigenvalues-1': array([  2.67...e+02,   2.83..., ...])}
 
     The resulting dictionary can be directly passed to pandas, if installed, to
     obtain a clean DataFrame:
@@ -1095,7 +1097,7 @@ def regionprops_table(
     >>> import pandas as pd  # doctest: +SKIP
     >>> data = pd.DataFrame(props)  # doctest: +SKIP
     >>> data.head()  # doctest: +SKIP
-       label  inertia_tensor-0-0  ...  inertia_tensor_eigvals-1
+       label  inertia_tensor-0-0  ...  inertia_tensor_eigenvalues-1
     0      1         4012.909888  ...                267.065503
     1      2            8.514739  ...                  2.834806
     2      3            0.666667  ...                  0.000000
@@ -1291,7 +1293,7 @@ def regionprops(
         Intensity image sliced by bounding box.
     **inertia_tensor** : ndarray
         Inertia tensor of the region for the rotation around its mass.
-    **inertia_tensor_eigvals** : tuple
+    **inertia_tensor_eigenvalues** : tuple
         The eigenvalues of the inertia tensor in decreasing order.
     **intensity_max** : float
         Value of greatest intensity in the region.

@@ -24,7 +24,7 @@ __all__ = [
     'moments_normalized',
     'moments_hu',
     'inertia_tensor',
-    'inertia_tensor_eigvals',
+    'inertia_tensor_eigenvalues',
     'marching_cubes',
     'mesh_surface_area',
     'profile_line',
@@ -60,7 +60,7 @@ from ._moments import (
     centroid,
     moments_hu,
     inertia_tensor,
-    inertia_tensor_eigvals,
+    inertia_tensor_eigenvalues,
 )
 from .profile import profile_line
 from .fit import LineModelND, CircleModel, EllipseModel, ransac, RansacModelProtocol

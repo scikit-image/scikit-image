@@ -1563,7 +1563,7 @@ def test_3d_ellipsoid_axis_lengths():
     rp = regionprops(e)[0]
 
     # estimate principal axis lengths via the inertia tensor eigenvalues
-    evs = rp.inertia_tensor_eigvals
+    evs = rp.inertia_tensor_eigenvalues
     axis_lengths = _inertia_eigvals_to_axes_lengths_3D(evs)
     expected_lengths = sorted([2 * h for h in half_lengths], reverse=True)
     for ax_len_expected, ax_len in zip(expected_lengths, axis_lengths):

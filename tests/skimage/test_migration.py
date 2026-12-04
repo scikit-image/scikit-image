@@ -911,7 +911,7 @@ SKIMAGE_API = {
     "skimage.feature:hessian_matrix(image, sigma=1, mode='constant', cval=0, "
     "order='rc', use_gaussian_derivatives=None)",
     'skimage.feature:hessian_matrix_det(image, sigma=1, approximate=True)',
-    'skimage.feature:hessian_matrix_eigvals(H_elems)',
+    'skimage.feature:hessian_matrix_eigenvalues(H_elems)',
     'skimage.feature:hog(image, orientations=9, pixels_per_cell=(8, 8), '
     "cells_per_block=(3, 3), block_norm='L2-Hys', visualize=False, "
     'transform_sqrt=False, feature_vector=True, *, channel_axis=None)',
@@ -1120,7 +1120,7 @@ SKIMAGE_API = {
     "positive_orientation='low', *, mask=None)",
     'skimage.measure:grid_points_in_poly(shape, verts, binarize=True)',
     'skimage.measure:inertia_tensor(image, mu=None, *, spacing=None)',
-    'skimage.measure:inertia_tensor_eigvals(image, mu=None, T=None, *, spacing=None)',
+    'skimage.measure:inertia_tensor_eigenvalues(image, mu=None, T=None, *, spacing=None)',
     'skimage.measure:intersection_coeff(image0_mask, image1_mask, mask=None)',
     'skimage.measure:label(label_image, background=None, return_num=False, '
     'connectivity=None)',
