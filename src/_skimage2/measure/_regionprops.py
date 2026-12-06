@@ -708,8 +708,10 @@ class RegionProperties:
     def centroid_weighted(self):
         ctr = self.centroid_weighted_local
         return tuple(
-            idx + slc.start * spc
-            for idx, slc, spc in zip(ctr, self.slice, self._spacing)
+            idx + slc.start * spc + offset
+            for idx, slc, spc, offset in zip(
+                ctr, self.slice, self._spacing, self._offset
+            )
         )
 
     @property
