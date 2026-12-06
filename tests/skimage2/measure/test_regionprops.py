@@ -1196,6 +1196,19 @@ def test_offset_features():
     assert_allclose(props.centroid, props_offset.centroid - offset)
 
 
+def test_offset_centroid_weighted():
+    props = regionprops(SAMPLE, intensity_image=INTENSITY_SAMPLE)[0]
+    offset = np.array([1024, 2048])
+    props_offset = regionprops(SAMPLE, intensity_image=INTENSITY_SAMPLE, offset=offset)[
+        0
+    ]
+
+    assert_allclose(
+        props.centroid_weighted,
+        props_offset.centroid_weighted - offset,
+    )
+
+
 def test_label_sequence():
     a = np.empty((2, 2), dtype=int)
     a[:, :] = 2
