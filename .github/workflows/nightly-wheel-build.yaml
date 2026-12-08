@@ -1,0 +1,83 @@
+name: Nightly wheels
+# Workflow to build nightly wheels and upload to
+# pypi.anaconda.org/scientific-python-nightly-wheels
+
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: "27 11 * * SUN" # every Sunday at 11:27 UTC
+  push:
+    branches:
+      - maintenance/**
+  pull_request:
+    paths:
+      - ".github/workflows/nightly-wheel-build.yaml"
+
+concurrency:
+  # Cancel previous workflows on the same branch
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  call-workflow-build-wheels:
+    name: Wheels recipe
+    uses: ./.github/workflows/wheels-recipe.yaml
+
+  run-on-failure:
+    needs: call-workflow-build-wheels
+    runs-on: ubuntu-latest
+    if: ${{ failure() && github.ref == 'refs/heads/main' }}
+    permissions:
+      issues: write
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: "Job has failed: reporting"
+        uses: JasonEtco/create-an-issue@1b14a70e4d8dc185e5cc76d3bec9eab20257b2c5 # v2.9.2
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          BUILD_TYPE: "nightly build & test"
+        with:
+          filename: .github/MAIN_FAIL_TEMPLATE.md
+          update_existing: true
+
+  upload_anaconda:
+    permissions:
+      contents: write # for softprops/action-gh-release to create GitHub release
+      issues: write # for error reporting
+    name: Release
+    needs: call-workflow-build-wheels
+    if: github.repository_owner == 'scikit-image' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        id: download
+        with:
+          pattern: wheels-*
+          merge-multiple: true
+          path: ./dist
+
+      - name: Upload wheel
+        uses: scientific-python/upload-nightly-action@5a74a2a4ec19d7ab8b5317c1cdd356c150d92cd0 # 0.6.6
+        with:
+          artifacts_path: dist
+          anaconda_nightly_upload_token: ${{secrets.UPLOAD_TOKEN}}
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: ${{ failure() && github.ref == 'refs/heads/main' }}
+        with:
+          persist-credentials: false
+      - name: "Job has failed: reporting"
+        if: ${{ failure() && github.ref == 'refs/heads/main' }}
+        uses: JasonEtco/create-an-issue@1b14a70e4d8dc185e5cc76d3bec9eab20257b2c5 # v2.9.2
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          BUILD_TYPE: "nightly wheel upload"
+        with:
+          filename: .github/MAIN_FAIL_TEMPLATE.md
+          update_existing: true

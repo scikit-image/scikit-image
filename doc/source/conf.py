@@ -3,17 +3,36 @@
 # For the full list of built-in configuration values, see the documentation:
 # https://www.sphinx-doc.org/en/master/usage/configuration.html
 
+from datetime import date
 import inspect
 import os
 import sys
 from warnings import filterwarnings
 
+import importlib
+import pkgutil
+from pathlib import Path
+
 import plotly.io as pio
 import skimage
+from intersphinx_registry import get_intersphinx_mapping
 from packaging.version import parse
 from plotly.io._sg_scraper import plotly_sg_scraper
 from sphinx_gallery.sorting import ExplicitOrder
 from sphinx_gallery.utils import _has_optipng
+
+import _skimage2 as _skimage2_mod
+
+# Register skimage2.* aliases in sys.modules so autodoc resolves them as
+# "skimage2.submodule" rather than "_skimage2.submodule" in rendered signatures.
+sys.modules.setdefault('skimage2', _skimage2_mod)
+for _pkg_info in pkgutil.walk_packages(_skimage2_mod.__path__, prefix='_skimage2.'):
+    # Skip private submodules (any component starting with '_')
+    if any(p.startswith('_') for p in _pkg_info.name.split('.')[1:]):
+        continue
+    importlib.import_module(_pkg_info.name)
+    _display = _pkg_info.name.replace('_skimage2', 'skimage2', 1)
+    sys.modules.setdefault(_display, sys.modules[_pkg_info.name])
 
 filterwarnings(
     "ignore", message="Matplotlib is currently using agg", category=UserWarning
@@ -23,23 +42,20 @@ filterwarnings(
 # https://www.sphinx-doc.org/en/master/usage/configuration.html#project-information
 
 project = "skimage"
-copyright = "2013, the scikit-image team"
+copyright = f"2013-{date.today().year}, the scikit-image team"
 
-with open("../../skimage/__init__.py") as f:
-    setup_lines = f.readlines()
-version = "vUndefined"
-for l in setup_lines:
-    if l.startswith("__version__"):
-        version = l.split("'")[1]
-        break
+curpath = Path(__file__).resolve().parent
+sys.path.append(str(curpath.parents[1] / "src/_skimage2/_build_utils"))
 
+from version import version as _source_version  # noqa: E402
+
+version = _source_version(local=False)
 release = version
 
 # -- General configuration ---------------------------------------------------
 # https://www.sphinx-doc.org/en/master/usage/configuration.html#general-configuration
 
-curpath = os.path.dirname(__file__)
-sys.path.append(os.path.join(curpath, "..", "ext"))
+sys.path.append(str(curpath.parent / "ext"))
 
 extensions = [
     "sphinx.ext.autodoc",
@@ -51,19 +67,33 @@ extensions = [
     "sphinx_gallery.gen_gallery",
     "doi_role",
     "numpydoc",
+    "sphinx_design",
     "matplotlib.sphinxext.plot_directive",
     "myst_parser",
+    "pytest_doctestplus.sphinx.doctestplus",
+    "skimage_extensions",
+    # Add “toggle button” elements to sections
+    "sphinx_togglebutton",
 ]
 
 autosummary_generate = True
 templates_path = ["_templates"]
-source_suffix = ".rst"
+source_suffix = {".rst": "restructuredtext"}
+
+show_warning_types = True
+suppress_warnings = [
+    # Ignore new warning in Sphinx 7.3.0 while pickling environment:
+    #   WARNING: cannot cache unpickable configuration value: 'sphinx_gallery_conf'
+    "config.cache",
+    # TODO: remove once skimage2 API docs have Examples sections
+    "skimage2",
+]
 
 # -- Options for HTML output -------------------------------------------------
 # https://www.sphinx-doc.org/en/master/usage/configuration.html#options-for-html-output
 
 exclude_trees = []
-default_role = "autolink"
+default_role = "py:obj"
 pygments_style = "sphinx"
 
 # -- Sphinx-gallery configuration --------------------------------------------
@@ -75,8 +105,7 @@ if v.release is None:
 if v.is_devrelease:
     binder_branch = "main"
 else:
-    major, minor = v.release[:2]
-    binder_branch = f"v{major}.{minor}.x"
+    binder_branch = f"v{release}"
 
 # set plotly renderer to capture _repr_html_ for sphinx-gallery
 
@@ -116,6 +145,10 @@ sphinx_gallery_conf = {
     },
     # Remove sphinx_gallery_thumbnail_number from generated files
     "remove_config_comments": True,
+    # `True` defaults to the number of jobs used by Sphinx (see its flag `-j`)
+    #   Temporarily disabled because plotly scraper isn't parallel-safe
+    #   (see https://github.com/plotly/plotly.py/issues/4959)!
+    # "parallel": True,
 }
 
 
@@ -131,16 +164,62 @@ if _has_optipng():
 
 # -- Options for HTML output -------------------------------------------------
 # https://www.sphinx-doc.org/en/master/usage/configuration.html#options-for-html-output
+# https://pydata-sphinx-theme.readthedocs.io/en/latest/user_guide/branding.html
 
-html_theme = "scikit-image"
-html_theme_path = ["themes"]
-html_title = f"skimage v{version} docs"
+html_theme = "pydata_sphinx_theme"
 html_favicon = "_static/favicon.ico"
 html_static_path = ["_static"]
+html_logo = "_static/logo.png"
+
+html_css_files = ['theme_overrides.css']
+
+html_theme_options = {
+    # Navigation bar
+    "logo": {
+        "alt_text": (
+            "scikit-image's logo, showing a snake's head overlayed with green "
+            "and orange"
+        ),
+        "text": "scikit-image",
+        "link": "https://scikit-image.org",
+    },
+    "header_links_before_dropdown": 6,
+    "icon_links": [
+        {
+            "name": "GitHub",
+            "url": "https://github.com/scikit-image/scikit-image",
+            "icon": "fa-brands fa-github",
+        },
+        {
+            "name": "PyPI",
+            "url": "https://pypi.org/project/scikit-image/",
+            "icon": "fa-solid fa-box",
+        },
+    ],
+    "navbar_align": "left",
+    "navbar_end": ["version-switcher", "navbar-icon-links"],
+    "show_prev_next": False,
+    "switcher": {
+        "json_url": ("https://scikit-image.org/docs/dev/_static/version_switcher.json"),
+        "version_match": "dev" if "dev" in version else version,
+    },
+    "show_version_warning_banner": True,
+    # Footer
+    "footer_start": ["copyright"],
+    "footer_end": ["sphinx-version", "theme-version"],
+    # Other
+    "pygments_light_style": "default",
+    "pygments_dark_style": "github-dark",
+    "analytics": {
+        "plausible_analytics_domain": "scikit-image.org",
+        "plausible_analytics_url": ("https://views.scientific-python.org/js/script.js"),
+    },
+}
 
 # Custom sidebar templates, maps document names to template names.
 html_sidebars = {
-    "**": ["searchbox.html", "navigation.html", "localtoc.html", "versions.html"],
+    # "**": ["sidebar-nav-bs", "sidebar-ethical-ads"],
+    "auto_examples/index": []  # Hide sidebar in example gallery
 }
 
 # Output file base name for HTML help builder.
@@ -160,9 +239,7 @@ latex_documents = [
     ),
 ]
 latex_elements = {}
-latex_elements[
-    "preamble"
-] = r"""
+latex_elements["preamble"] = r"""
 \usepackage{enumitem}
 \setlistdepth{100}
 
@@ -189,33 +266,63 @@ numpydoc_show_class_members = False
 numpydoc_class_members_toctree = False
 
 # -- intersphinx --------------------------------------------------------------
-_python_version_str = f"{sys.version_info.major}.{sys.version_info.minor}"
-_python_doc_base = "https://docs.python.org/" + _python_version_str
-intersphinx_mapping = {
-    "python": (_python_doc_base, None),
-    "numpy": (
-        "https://numpy.org/doc/stable/",
-        (None, "./_intersphinx/numpy-objects.inv"),
-    ),
-    "scipy": (
-        "https://docs.scipy.org/doc/scipy/",
-        (None, "./_intersphinx/scipy-objects.inv"),
-    ),
-    "sklearn": (
-        "https://scikit-learn.org/stable/",
-        (None, "./_intersphinx/sklearn-objects.inv"),
-    ),
-    "matplotlib": (
-        "https://matplotlib.org/stable/",
-        (None, "./_intersphinx/matplotlib-objects.inv"),
-    ),
-}
+# ...
+intersphinx_mapping = get_intersphinx_mapping(
+    packages={
+        "python",
+        "numpy",
+        "neps",
+        "scipy",
+        "sklearn",
+        "matplotlib",
+        "networkx",
+        "plotly",
+        "seaborn",
+    }
+)
 
+# Do not (yet) use nitpicky mode for checking cross-references
+nitpicky = False
+# nitpick_ignore is only considered when nitpicky=True
+nitpick_ignore = [
+    (
+        "py:class",
+        "skimage.transform._geometric._GeometricTransform",
+    ),  # skimage.transform._geometric.{FundamentalMatrixTransform,PiecewiseAffineTransform,PolynomialTransform,ProjectiveTransform}
+    (
+        "py:class",
+        "skimage.feature.util.DescriptorExtractor",
+    ),  # skimage.feature.{censure.CENSURE/orb.ORB/sift.SIFT}
+    (
+        "py:class",
+        "skimage.feature.util.FeatureDetector",
+    ),  # skimage.feature.{censure.CENSURE/orb.ORB/sift.SIFT}
+    (
+        "py:class",
+        "skimage.measure.fit.BaseModel",
+    ),  # skimage.measure.fit.{CircleModel/EllipseModel/LineModelND}
+    ("py:exc", "NetworkXError"),  # networkx.classes.graph.Graph.nbunch_iter
+    ("py:obj", "Graph"),  # networkx.classes.graph.Graph.to_undirected
+    ("py:obj", "Graph.__iter__"),  # networkx.classes.graph.Graph.nbunch_iter
+    ("py:obj", "__len__"),  # networkx.classes.graph.Graph.{number_of_nodes/order}
+    (
+        "py:class",
+        "_GeometricTransform",
+    ),  # skimage.transform._geometric.estimate_transform
+    ("py:obj", "convert"),  # skimage.graph._rag.RAG.__init__
+    ("py:obj", "skimage.io.collection"),  # (generated) doc/source/api/skimage.io.rst
+    (
+        "py:obj",
+        "skimage.io.manage_plugins",
+    ),  # (generated) doc/source/api/skimage.io.rst
+    ("py:obj", "skimage.io.sift"),  # (generated) doc/source/api/skimage.io.rst
+    ("py:obj", "skimage.io.util"),  # (generated) doc/source/api/skimage.io.rst
+]
 # -- Source code links -------------------------------------------------------
+
 
 # Function courtesy of NumPy to return URLs containing line numbers
 def linkcode_resolve(domain, info):
-
     """
     Determine the URL corresponding to Python object
     """
@@ -258,19 +365,23 @@ def linkcode_resolve(domain, info):
     fn = os.path.relpath(fn, start=os.path.dirname(skimage.__file__))
 
     if "dev" in skimage.__version__:
-        return (
-            "https://github.com/scikit-image/scikit-image/blob/"
-            f"main/skimage/{fn}{linespec}"
-        )
+        git_ref = "main"
     else:
-        return (
-            "https://github.com/scikit-image/scikit-image/blob/"
-            f"v{skimage.__version__}/skimage/{fn}{linespec}"
-        )
+        git_ref = f"v{skimage.__version__}"
+    src_url = (
+        f"https://github.com/scikit-image/scikit-image/blob/"
+        f"{git_ref}/src/skimage/{fn}{linespec}"
+    )
+
+    return src_url
 
 
 # -- MyST --------------------------------------------------------------------
 myst_enable_extensions = [
     # Enable fieldlist to allow for Field Lists like in rST (e.g., :orphan:)
     "fieldlist",
+    # Enable fencing directives with `:::`
+    "colon_fence",
 ]
+# Auto-generate heading anchors up to depth
+myst_heading_anchors = 3
