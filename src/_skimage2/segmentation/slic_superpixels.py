@@ -26,7 +26,7 @@ def _get_mask_centroids(mask, n_centroids, multichannel):
 
     Returns
     -------
-    centroids : 2D ndarray
+    centroids : ndarray of shape (M, N)
         The coordinates of the centroids with shape (n_centroids, 3).
     steps : 1D ndarray
         The approximate distance between two seeds in all dimensions.
@@ -81,7 +81,7 @@ def _get_grid_centroids(image, n_centroids):
 
     Returns
     -------
-    centroids : 2D ndarray
+    centroids : ndarray of shape (M, N)
         The coordinates of the centroids with shape (~n_centroids, 3).
     steps : 1D ndarray
         The approximate distance between two seeds in all dimensions.
@@ -384,8 +384,7 @@ def slic(
                 sigma = np.insert(sigma, 0, 0)
         elif sigma.size != 3:
             raise ValueError(
-                f"Input image is 3D, but sigma has "
-                f"{sigma.size} elements (expected 3)."
+                f"Input image is 3D, but sigma has {sigma.size} elements (expected 3)."
             )
 
     if (sigma > 0).any():

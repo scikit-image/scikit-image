@@ -221,7 +221,7 @@ def graycoprops(P, prop='contrast'):
     Examples
     --------
     Compute the contrast for GLCMs with distances [1, 2] and angles
-    [0 degrees, 90 degrees]
+    [0, pi/2] radians
 
     >>> image = np.array([[0, 0, 1, 1],
     ...                   [0, 0, 1, 1],
@@ -323,7 +323,7 @@ def local_binary_pattern(image, P, R, method='default'):
 
     Parameters
     ----------
-    image : (M, N) array
+    image : ndarray of shape (M, N)
         2D grayscale image.
     P : int
         Number of circularly symmetric neighbor set points (quantization of
@@ -352,7 +352,7 @@ def local_binary_pattern(image, P, R, method='default'):
 
     Returns
     -------
-    output : (M, N) array
+    output : ndarray of shape (M, N)
         LBP image.
 
     References

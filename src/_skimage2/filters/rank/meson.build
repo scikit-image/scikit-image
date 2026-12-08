@@ -12,6 +12,7 @@ foreach ext: extensions
     c_args: cython_c_args,
     include_directories: ['../../../_skimage2/_shared'],
     dependencies: [np_dep],
+    limited_api: limited_api_ver,
     install: true,
     subdir: '_skimage2/filters/rank'
   )
@@ -19,6 +20,7 @@ endforeach
 
 python_sources = [
   '__init__.py',
+  '__init__.pyi',
   '_percentile.py',
   'bilateral.py',
   'generic.py'

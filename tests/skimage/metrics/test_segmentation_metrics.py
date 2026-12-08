@@ -15,7 +15,20 @@ from _skimage2._shared.testing import (
 )
 
 
-@pytest.mark.parametrize("sparse_type", ["matrix", "array"])
+# SciPy >= 2.0 deprecates the sparse matrix classes in favor of sparse arrays.
+# The legacy ``skimage`` namespace keeps returning a `scipy.sparse.csr_matrix`
+# by default, so these tests have to tolerate that warning. In ``skimage2`` the
+# default is ``sparse_type="array"``.
+ignore_spmatrix_deprecation = pytest.mark.filterwarnings(
+    "ignore:.*_matrix is being replaced by .*_array:DeprecationWarning"
+)
+sparse_types = [
+    pytest.param("matrix", marks=ignore_spmatrix_deprecation),
+    "array",
+]
+
+
+@pytest.mark.parametrize("sparse_type", sparse_types)
 def test_contingency_table(sparse_type):
     im_true = np.array([1, 2, 3, 4])
     im_test = np.array([1, 1, 8, 8])
@@ -37,6 +50,7 @@ def test_contingency_table(sparse_type):
     assert_array_equal(table1, table2)
 
 
+@ignore_spmatrix_deprecation
 def test_contingency_table_sparse_type():
     im_true = np.array([1, 2, 3, 4])
     im_test = np.array([1, 1, 8, 8])
@@ -79,3 +93,21 @@ def test_are():
         adapted_rand_error(im_true, im_test, alpha=1.01)
     with pytest.raises(ValueError):
         adapted_rand_error(im_true, im_test, alpha=-0.01)
+
+
+@pytest.mark.parametrize("sparse_type", sparse_types)
+def test_vi_table(sparse_type):
+    im1 = np.array([[1, 0], [2, 3]], dtype='uint8')
+    im2 = np.array([[1, 1], [1, 0]], dtype='uint8')
+    table = contingency_table(im1, im2, ignore_labels=[0], sparse_type=sparse_type)
+    assert_almost_equal(variation_of_information(table=table), (0, 2 / 3))
+
+
+@pytest.mark.parametrize("sparse_type", sparse_types)
+def test_are_table(sparse_type):
+    im_true = np.array([[2, 1], [1, 2]])
+    im_test = np.array([[1, 2], [3, 1]])
+    table = contingency_table(
+        im_true, im_test, ignore_labels=[0], sparse_type=sparse_type
+    )
+    assert_almost_equal(adapted_rand_error(table=table), (0.3333333, 0.5, 1.0))

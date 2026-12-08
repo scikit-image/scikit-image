@@ -15,8 +15,7 @@ from _skimage2._shared.testing import (
 )
 
 
-@pytest.mark.parametrize("sparse_type", ["matrix", "array"])
-def test_contingency_table(sparse_type):
+def test_contingency_table():
     im_true = np.array([1, 2, 3, 4])
     im_test = np.array([1, 1, 8, 8])
 
@@ -30,28 +29,17 @@ def test_contingency_table(sparse_type):
         ]
     )
 
-    sparse_table2 = contingency_table(
-        im_true, im_test, normalize=True, sparse_type=sparse_type
-    )
+    sparse_table2 = contingency_table(im_true, im_test, normalize=True)
     table2 = sparse_table2.toarray()
     assert_array_equal(table1, table2)
 
 
-def test_contingency_table_sparse_type():
+def test_contingency_table_return_type():
     im_true = np.array([1, 2, 3, 4])
     im_test = np.array([1, 1, 8, 8])
 
     result = contingency_table(im_true, im_test)
-    assert isinstance(result, sp.sparse.csr_matrix)
-
-    result = contingency_table(im_true, im_test, sparse_type="matrix")
-    assert isinstance(result, sp.sparse.csr_matrix)
-
-    result = contingency_table(im_true, im_test, sparse_type="array")
     assert isinstance(result, sp.sparse.csr_array)
-
-    with pytest.raises(ValueError, match="`sparse_type` must be 'array' or 'matrix'"):
-        contingency_table(im_true, im_test, sparse_type="unknown")
 
 
 def test_vi():
@@ -79,3 +67,28 @@ def test_are():
         adapted_rand_error(im_true, im_test, alpha=1.01)
     with pytest.raises(ValueError):
         adapted_rand_error(im_true, im_test, alpha=-0.01)
+
+
+@pytest.mark.parametrize("normalize", [True, False])
+def test_vi_table(normalize):
+    im1 = np.array([[1, 0], [2, 3]], dtype='uint8')
+    im2 = np.array([[1, 1], [1, 0]], dtype='uint8')
+    table = contingency_table(im1, im2, ignore_labels=[0], normalize=normalize)
+    assert_almost_equal(variation_of_information(table=table), (0, 2 / 3))
+
+
+def test_are_table():
+    im_true = np.array([[2, 1], [1, 2]])
+    im_test = np.array([[1, 2], [3, 1]])
+    table = contingency_table(im_true, im_test, ignore_labels=[0])
+    assert_almost_equal(adapted_rand_error(table=table), (0.3333333, 0.5, 1.0))
+    assert_almost_equal(adapted_rand_error(table=table, alpha=0), (0, 0.5, 1.0))
+
+
+@pytest.mark.parametrize("func", [variation_of_information, adapted_rand_error])
+@pytest.mark.parametrize(
+    "images", [(), (np.ones((2, 2), dtype=int),), (None, np.ones((2, 2), dtype=int))]
+)
+def test_missing_inputs(func, images):
+    with pytest.raises(ValueError, match="Provide both images"):
+        func(*images)

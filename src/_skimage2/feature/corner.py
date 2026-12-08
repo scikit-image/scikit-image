@@ -112,7 +112,7 @@ def structure_tensor(image, sigma=1, mode='constant', cval=0, order='rc'):
     if not np.isscalar(sigma):
         sigma = tuple(sigma)
         if len(sigma) != image.ndim:
-            raise ValueError('sigma must have as many elements as image ' 'has axes')
+            raise ValueError('sigma must have as many elements as image has axes')
 
     image = _prepare_grayscale_input_nD(image)
 
@@ -955,7 +955,7 @@ def corner_subpix(image, corners, window_size=11, alpha=0.99):
     ----------
     image : ndarray of shape (M, N)
         Input image.
-    corners : (K, 2) ndarray
+    corners : ndarray of shape (K, 2)
         Corner coordinates `(row, col)`.
     window_size : int, optional
         Search window size for subpixel estimation.
@@ -964,7 +964,7 @@ def corner_subpix(image, corners, window_size=11, alpha=0.99):
 
     Returns
     -------
-    positions : (K, 2) ndarray
+    positions : ndarray of shape (K, 2)
         Subpixel corner positions. NaN for "not classified" corners.
 
     References
@@ -1314,17 +1314,17 @@ def corner_orientations(image, corners, mask):
 
     Parameters
     ----------
-    image : (M, N) array
+    image : ndarray of shape (M, N)
         Input grayscale image.
-    corners : (K, 2) array
+    corners : ndarray of shape (K, 2)
         Corner coordinates as ``(row, col)``.
-    mask : 2D array
+    mask : ndarray of shape (M, N)
         Mask defining the local neighborhood of the corner used for the
         calculation of the central moment.
 
     Returns
     -------
-    orientations : (K, 1) array
+    orientations : ndarray of shape (K, 1)
         Orientations of corners in the range [-pi, pi].
 
     References
