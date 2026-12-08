@@ -72,7 +72,7 @@ ax[2].imshow(back_rotated, cmap=plt.cm.gray)
 for a in ax:
     a.axis('off')
 
-plt.tight_layout()
+fig.tight_layout()
 
 ######################################################################
 # Parameter estimation
@@ -128,7 +128,7 @@ ax[1].imshow(warped, cmap=plt.cm.gray)
 for a in ax:
     a.axis('off')
 
-plt.tight_layout()
+fig.tight_layout()
 plt.show()
 
 ######################################################################
@@ -190,5 +190,5 @@ str(bad_tform)
 #
 # Of course, there may be times, where you did not check the *truthiness* of
 # the estimation, and you nevertheless try to use the returned estimate.  In
-# this case, you'll get a :class:`~.FailedEstimationAccessError`---a custom
+# this case, you'll get a :class:`~skimage.util.FailedEstimationAccessError`---a custom
 # subclass of a :class:`AttributeError`.
