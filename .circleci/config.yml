@@ -41,9 +41,9 @@ jobs:
             python3 -m pip install -r requirements/docs.txt
       - run:
           name: Install Chrome for kaleido
-          # This image preconfigures a google-chrome source without
-          # Signed-By, which conflicts with the signed one below, so remove
-          # it first.
+          # Installs via apt like test-docs.yaml (see there for why). This
+          # image preconfigures a google-chrome source without Signed-By,
+          # which conflicts with the signed one below, so remove it first.
           command: |
             for f in /etc/apt/sources.list /etc/apt/sources.list.d/*.list; do
               [ -f "$f" ] && sudo sed -i '\#dl\.google\.com/linux/chrome/deb#d' "$f"
