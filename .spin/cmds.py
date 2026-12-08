@@ -10,6 +10,24 @@ _REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 
 @click.option(
+    "--abi3/--no-abi3",
+    default=False,
+    help="Build against the Python limited API (stable ABI).",
+)
+@spin.util.extend_command(spin.cmds.meson.build)
+def build(*, parent_callback, abi3, **kwargs):
+    """Pass ``--abi3`` to build against the Python limited API (see the
+    ``python.allow_limited_api`` option in ``meson.build``), which produces a
+    stable-ABI (abi3) wheel.
+    """
+    if abi3:
+        kwargs["meson_args"] = tuple(kwargs.get("meson_args", ())) + (
+            "-Dpython.allow_limited_api=true",
+        )
+    parent_callback(**kwargs)
+
+
+@click.option(
     "--install-deps/--no-install-deps",
     default=False,
     help="Install dependencies before building",
@@ -18,6 +36,16 @@ _REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 def docs(*, parent_callback, install_deps, **kwargs):
     if install_deps:
         spin.util.run(['pip', 'install', '-q', '-r', 'requirements/docs.txt'])
+
+    # `doc/source/api2/` is not removed/coverd by `--clean` flag with default
+    # `spin.cmds.meson.docs`. So we provide our own `clean_dirs`
+    kwargs["clean_dirs"] = kwargs.get("clean_dirs", []) + [
+        "./doc/build/",
+        "./doc/source/api/",
+        "./doc/source/api2/",
+        "./doc/source/auto_examples/",
+        "./doc/source/jupyterlite_contents/",
+    ]
 
     parent_callback(**kwargs)
 
@@ -37,7 +65,7 @@ def asv(asv_args, build_dir):
 
     spin asv -- dev -b TransformSuite
 
-    Please see CONTRIBUTING.txt
+    Please see doc/source/development/benchmarks.md
     """
     site_path = spin.cmds.meson._get_site_packages(build_dir)
     if site_path is None:

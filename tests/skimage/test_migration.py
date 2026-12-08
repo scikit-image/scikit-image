@@ -381,6 +381,7 @@ SKIMAGE_FILE_TREE = {
     '_build_utils/gcc_build_bitness',
     '_build_utils/tempita',
     '_build_utils/version',
+    '_doctest_adapters',
     '_shared/__init__',
     '_shared/_dependency_checks',
     '_shared/_geometry',
@@ -799,6 +800,7 @@ SKIMAGE_API = {
     'skimage.data:coins()',
     'skimage.data:colorwheel()',
     'skimage.data:data_dir',
+    'skimage.data:legacy_data_dir',
     'skimage.data:download_all(directory=None)',
     'skimage.data:eagle()',
     "skimage.data:file_hash(fname, alg='sha256')",
@@ -1330,6 +1332,7 @@ SKIMAGE_API = {
     'skimage.transform:EssentialMatrixTransform',
     'skimage.transform:EuclideanTransform',
     'skimage.transform:FundamentalMatrixTransform',
+    'skimage.transform:GeometricTransform',
     'skimage.transform:PiecewiseAffineTransform',
     'skimage.transform:PolynomialTransform',
     'skimage.transform:ProjectiveTransform',
@@ -1388,6 +1391,7 @@ SKIMAGE_API = {
     'skimage.transform:warp_coords(coord_map, shape, dtype=<class \'numpy.float64\'>)',
     'skimage.transform:warp_polar(image, center=None, *, radius=None, '
     "output_shape=None, scaling='linear', channel_axis=None, **kwargs)",
+    'skimage.util:FailedEstimation',
     'skimage.util:FailedEstimationAccessError',
     'skimage.util:PendingSkimage2Change',
     'skimage.util:apply_parallel(function, array, chunks=None, depth=0, '

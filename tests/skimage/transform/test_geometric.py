@@ -11,6 +11,7 @@ from skimage.transform import (
     EssentialMatrixTransform,
     EuclideanTransform,
     FundamentalMatrixTransform,
+    GeometricTransform,
     PiecewiseAffineTransform,
     PolynomialTransform,
     ProjectiveTransform,
@@ -537,9 +538,9 @@ def _calc_distances(src, dst, F, metric='distance'):
 
     Parameters
     ----------
-    src : (N, D) array
+    src : ndarray of shape (N, D)
         Points in first image.
-    dst : (N, D) array
+    dst : ndarray of shape (N, D)
         Matching points in second image.
     F : (3, 3) array
         Fundamental matrix mapping `src` to epipolar lines passing through `dst`.
@@ -943,7 +944,12 @@ def test_union():
     tform3 = SimilarityTransform(scale=0.1**2, rotation=0.3 + 0.9)
     tform = tform1 + tform2
     assert_almost_equal(tform.params, tform3.params)
-    assert tform.__class__ == ProjectiveTransform
+    assert isinstance(tform, ProjectiveTransform)
+
+    # Test the other way round.
+    tform = tform2 + tform1
+    assert_almost_equal(tform.params, tform3.params)
+    assert isinstance(tform, ProjectiveTransform)
 
     tform = AffineTransform(scale=(0.1, 0.1), rotation=0.3)
     assert_almost_equal((tform + tform.inverse).params, np.eye(3))
@@ -1002,7 +1008,7 @@ def test_inverse_all_transforms(tform):
 
 @pytest.mark.parametrize('tform_class', TRANSFORMS.values())
 def test_identity(tform_class):
-    if tform_class is PiecewiseAffineTransform:
+    if tform_class.__name__ == 'PiecewiseAffineTransform':
         return  # Identity transform unusable.
     rng = np.random.RandomState(3083558688)
     allows_nd = tform_class in HMAT_TFORMS_ND
@@ -1043,6 +1049,12 @@ def test_geometric_tform():
         dst = tform(src)  # Obtain the dst coords
         # Ensure dst coords are finite numeric values
         assert np.isfinite(dst).all()
+
+
+@pytest.mark.parametrize('tform_class', TRANSFORMS.values())
+def test_public_transforms_subclass_geometric_transform(tform_class):
+    # Fails if `adapt_doctests` wraps the base class in the shim module.
+    assert issubclass(tform_class, GeometricTransform)
 
 
 @pytest.mark.parametrize(
@@ -1291,8 +1303,16 @@ def test_fundamental_3d_not_implemented():
 def test_array_protocol():
     mat = np.eye(4)
     tf = ProjectiveTransform(mat)
-    assert_equal(np.array(tf), mat)
+    copied = np.array(tf, copy=True)
+    assert_equal(copied, mat)
+    assert not np.shares_memory(copied, tf.params)
+
+    params = np.array(tf, copy=False)
+    assert params is tf.params
+
     assert_equal(np.array(tf, dtype=int), mat.astype(int))
+    with pytest.raises(ValueError, match=r"Unable to avoid copy"):
+        np.array(tf, dtype=int, copy=False)
 
 
 def test_affine_transform_from_linearized_parameters():
