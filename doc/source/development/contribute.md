@@ -247,39 +247,31 @@ the contributor, fully understand the code you propose, and can explain that
 code to your human reviewers, and its relationship to the rest of scikit-image.
 
 So far, our experience of AI coding agents is that they are very good at
-generating code that will do that task they have been set, but they tend to
-generate code that is difficult for humans to read, and give comments and
-explanations that are obscure, and full of jargon, making it hard for the
-contributor and the reviewer to read.
+generating code that will do that task they have been set, but agent code tends
+to be difficult for humans to read; the code has comments and explanations that
+are obscure, and full of jargon, making it hard for the contributor and the
+reviewer to read.
 
-Of course, it's also possible for humans to produce code like that, but we need
-to deal with AI-obscurity and human obscurity in different ways, that we
-explain below.
+Of course, it's also possible for humans to produce obscure code, but we need
+to deal with AI obscurity and human obscurity in different ways, so we need to
+know which we are dealing with. We humans have a lot of experience with human
+obscurity and its causes. We are familiar with the way that humans reason and
+explain, and the ways that reasoning and explanation can fail, but we have very
+little insight into AI reasoning and explanation. We have noticed that
+AI-generated explanations tend to be verbose and laden with jargon, making them
+hard to follow and difficult to read.
 
-Because of the above, we need to know exactly how you have used AI in
-generating your contribution. Again, more detail below.
+Therefore, we need to know exactly how you have used AI in generating your
+contribution, so we can negotiate with you, the human contributor, to improving
+our joint understanding of the code, and convey that understanding in your
+changes. To be useful to us, and to make that process tractable, we will need
+to guide you in the culture and principles of scikit-image.
 
-We now return to the difference between AI-obscurity and human-obscurity. Human
-obscurity it generally more tractable, because we (all of us) are long used to
-the kinds of misunderstandings or confusions that we humans suffer from. So, in dealing with human obscurity we follow a familiar process of negotiation with our fellow contributor to achieve joint understanding.
-
-On the other hand, AI-obscurity can be harder to deal with. AI, by design,
-generates plausible output, that may be correct. But we have no access the
-reasoning by which AI generated its output. So we need to pursue a more careful exploration with you, the contributor, to make sure we (your reviewer) and you (the contributor) can also reproduce and justify the reasoning that justifies the code. As a result, we need to know what you used AI for, so we know what we have to discuss with you.
-
-We have also noticed that AI-generated explanations tend to be laden with
-jargon, and to be verbose, making the explanations, in particular, unpleasant
-to read.
-
-The result is that using AI, without significant experience of the culture and
-principles of scikit-image, can lead to code that is not useful, because it
-would take more work for us to negotiate with you, than doing the same task
-ourselves.
-
-As a result we have set the rules here, which boil down to:
+To support that process, we have set the rules here, which boil down to:
 
 - If you are planning to use LLMs / AI for your contribution, please first
-  check in with us so we can guide you how to use them in a way that is productive for us and for you.
+  check in with us so we can guide you how to use them in a way that is
+  productive for us and for you.
 - We relax these rules for core contributors, because they already know this
   guidance.
 
@@ -301,17 +293,15 @@ How you may want to use AI:
    review.
 
 [^why-no-ai-tests]:
-    The decision about _what to test_ relies on
-    understanding _how_ code could give the wrong answer. It is
-    important to think about algorithm edge cases: for example, if you
-    implement `sin(x)/x`, you know that you need to be particularly
-    careful around 0; or for `sqrt(x)` what happens when input is
-    negative. We do not want to test simply for the sake of coverage
-    either (e.g., trivial input parameter verification); so, while AI
-    will happily add a ton of tests, those may not be the _right_
-    tests. That said, tests contain a lot of scaffolding,
-    and there's no problem using AI to help with creating that
-    structure, or with fixing broken tests.
+    The decision about _what to test_ and _how_ relies on understanding how
+    code could give the wrong answer. It is important to think about algorithm
+    edge cases: for example, if you implement `sin(x)/x`, you know that you
+    need to be particularly careful around 0; or for `sqrt(x)` what happens
+    when input is negative. We do not want to test simply for the sake of
+    coverage either (e.g., trivial input parameter verification); so, while AI
+    will happily add a ton of tests, those may not be the _right_ tests. That
+    said, tests contain a lot of scaffolding, and there's no problem using AI
+    to help with creating that structure, or with fixing broken tests.
 
 ### AI requirements
 
@@ -319,10 +309,12 @@ If you use AI as above, you must:
 
 1. **Always declare tool usage**: say specifically, and in detail, what parts
    of the task you used AI for in the PR description.
-2. **Write PR descriptions and comments by hand.** If you do quote AI text, do
-   so sparingly, and indicate where you're doing so, e.g. by writing `:robot:
-_AI text below_ :robot:`. You can also use a `<details>...</details>` block
-   to "fold up" that text by default.
+2. **Fully own PR descriptions and comments.** Make sure you can explain
+   everything, and have a strong preference for writing text by hand. It's OK
+   to use AI text as a starting point, but edit carefully for clarity and
+   sense. If you do quote AI text directly, do so sparingly, and indicate where
+   you're doing so, e.g. by writing `:robot: _AI text below_ :robot:`. You can
+   also use a `<details>...</details>` block to "fold up" that text by default.
 3. As far as possible, **separate AI-generated code from human-generated** code
    with individual commits, so we can review these separately.
 4. **AI-generated code must be trivial to review:** the reviewer must be able
@@ -344,8 +336,9 @@ this policy as informed by our current experience.
 
 Core maintainers may use their own judgment on when and how to use AI,
 including for tasks outside the "how you may use AI" list above. They must
-still follow the requirements section: declaring tool usage, tagging commits,
-etc.
+still follow the requirements in declaring tool usage, making sure they can
+explain the code themselves without using AI, and taking responsibility for
+copyright.
 
 ## Further reading
 
