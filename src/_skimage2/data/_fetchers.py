@@ -250,6 +250,9 @@ def _fetch(data_filename, prefix=None):
         )
     # Download the data with pooch which caches it automatically
     _ensure_cache_dir(target_dir=cache_dir)
+    # Pooch's exists()-then-makedirs() of the destination directory races when
+    # threads fetch into the same subdirectory concurrently; pre-create it.
+    os.makedirs(osp.dirname(cached_file_path), exist_ok=True)
     try:
         cached_file_path = _image_fetcher.fetch(data_filename)
         return cached_file_path
@@ -432,7 +435,7 @@ def brick():
 
     Returns
     -------
-    brick : (512, 512) uint8 image
+    brick : ndarray of shape (512, 512) and dtype uint8
         A small section of a brick wall.
 
     Notes
@@ -498,7 +501,7 @@ def grass():
 
     Returns
     -------
-    grass : (512, 512) uint8 image
+    grass : ndarray of shape (512, 512) and dtype uint8
         Some grass.
 
     Notes
@@ -546,7 +549,7 @@ def gravel():
 
     Returns
     -------
-    gravel : (512, 512) uint8 image
+    gravel : ndarray of shape (512, 512) and dtype uint8
         Grayscale gravel sample.
 
     Notes
