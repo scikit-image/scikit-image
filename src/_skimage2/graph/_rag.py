@@ -6,7 +6,6 @@ import math
 
 from ..measure._regionprops import regionprops
 from ..segmentation.boundaries import mark_boundaries
-from ..util.dtype import img_as_float
 from ..color.colorconv import rgb2gray
 from _skimage2._shared.version_requirements import require
 
@@ -528,7 +527,6 @@ def show_rag(
 
     if ax is None:
         fig, ax = plt.subplots()
-    out = img_as_float(image, force_copy=True)
 
     if img_cmap is None:
         if image.ndim < 3 or image.shape[2] not in [3, 4]:
