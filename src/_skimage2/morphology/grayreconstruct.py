@@ -1,7 +1,6 @@
 import numpy as np
 
 from _skimage2._shared.utils import _supported_float_type
-from ..filters._rank_order import rank_order
 from ._grayreconstruct import reconstruction_loop
 
 
@@ -191,6 +190,21 @@ def reconstruction(seed, mask, method='dilation', footprint=None, offset=None):
 
     # Erosion goes smallest to largest; dilation goes largest to smallest.
     index_sorted = np.argsort(images).astype(signed_int_dtype, copy=False)
+
+    # Cython inner-loop compares the rank of pixel values. Rank the values with
+    # the sort above, as `rank_order` would, instead of sorting them again.
+    sorted_images = images[index_sorted]
+    is_different = sorted_images[:-1] != sorted_images[1:]
+    sorted_rank = np.zeros(isize, unsigned_int_dtype)
+    np.cumsum(is_different, out=sorted_rank[1:], dtype=unsigned_int_dtype)
+    value_map = np.concatenate((sorted_images[:1], sorted_images[1:][is_different]))
+    if method == 'erosion':
+        # Erosion ranks the values from largest to smallest.
+        sorted_rank = sorted_rank[-1] - sorted_rank
+        value_map = value_map[::-1]
+    value_rank = np.empty(isize, unsigned_int_dtype)
+    value_rank[index_sorted] = sorted_rank
+
     if method == 'dilation':
         index_sorted = index_sorted[::-1]
 
@@ -200,15 +214,7 @@ def reconstruction(seed, mask, method='dilation', footprint=None, offset=None):
     prev[index_sorted[1:]] = index_sorted[:-1]
     next[index_sorted[:-1]] = index_sorted[1:]
 
-    # Cython inner-loop compares the rank of pixel values.
-    if method == 'dilation':
-        value_rank, value_map = rank_order(images)
-    elif method == 'erosion':
-        value_rank, value_map = rank_order(-images)
-        value_map = -value_map
-
     start = index_sorted[0]
-    value_rank = value_rank.astype(unsigned_int_dtype, copy=False)
     reconstruction_loop(value_rank, prev, next, nb_strides, start, image_stride)
 
     # Reshape reconstructed image to original image shape and remove padding.
