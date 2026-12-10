@@ -198,11 +198,12 @@ class SIFT(FeatureDetector, DescriptorExtractor):
 
     Examples
     --------
+    >>> import numpy as np
     >>> from _skimage2.feature import SIFT, match_descriptors
     >>> from _skimage2.data import camera
     >>> from _skimage2.transform import rotate
     >>> img1 = camera()
-    >>> img2 = rotate(camera(), 90)
+    >>> img2 = rotate(camera(), np.pi / 2)
     >>> detector_extractor1 = SIFT()
     >>> detector_extractor2 = SIFT()
     >>> detector_extractor1.detect_and_extract(img1)
