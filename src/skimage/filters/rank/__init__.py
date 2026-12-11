@@ -1,3 +1,5 @@
+"""Rank filters, e.g., median, percentile, and bilateral filters."""
+
 from .generic import (
     autolevel,
     equalize,
