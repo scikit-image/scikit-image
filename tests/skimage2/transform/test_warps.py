@@ -1,3 +1,5 @@
+import warnings
+
 import numpy as np
 import pytest
 from numpy.testing import assert_allclose, assert_array_almost_equal, assert_array_equal
@@ -122,7 +124,7 @@ def test_warp_clip_image_containing_nans(order):
     x = np.ones((15, 15), dtype=np.float64)
     x[7, 7] = np.nan
 
-    outx = rotate(x, 45, order=order, cval=2, resize=True, clip=True)
+    outx = rotate(x, np.pi / 4, order=order, cval=2, resize=True, clip=True)
 
     assert_array_almost_equal(np.nanmin(outx), 1)
     assert_array_almost_equal(np.nanmax(outx), 2)
@@ -137,7 +139,7 @@ def test_warp_clip_cval_is_nan(order):
     x = np.ones((15, 15), dtype=np.float64)
     x[5:-5, 5:-5] = 2
 
-    outx = rotate(x, 45, order=order, cval=np.nan, resize=True, clip=True)
+    outx = rotate(x, np.pi / 4, order=order, cval=np.nan, resize=True, clip=True)
 
     assert_array_almost_equal(np.nanmin(outx), 1)
     assert_array_almost_equal(np.nanmax(outx), 2)
@@ -151,7 +153,7 @@ def test_warp_clip_cval_outside_input_range(order):
 
     # Specify a cval that is outside the input range to check clipping
     with expected_warnings(['Bi-quadratic.*bug'] if order == 2 else None):
-        outx = rotate(x, 45, order=order, cval=2, resize=True, clip=True)
+        outx = rotate(x, np.pi / 4, order=order, cval=2, resize=True, clip=True)
 
     # The corners should be cval for all interpolation orders
     assert_array_almost_equal([outx[0, 0], outx[0, -1], outx[-1, 0], outx[-1, -1]], 2)
@@ -204,7 +206,7 @@ def test_homography():
 def test_rotate(dtype):
     x = np.zeros((5, 5), dtype=dtype)
     x[1, 1] = 1
-    x90 = rotate(x, 90)
+    x90 = rotate(x, np.pi / 2)
     assert x90.dtype == _supported_float_type(dtype)
     assert_array_almost_equal(x90, np.rot90(x))
 
@@ -212,10 +214,10 @@ def test_rotate(dtype):
 def test_rotate_resize():
     x = np.zeros((10, 10), dtype=np.float64)
 
-    x45 = rotate(x, 45, resize=False)
+    x45 = rotate(x, np.pi / 4, resize=False)
     assert x45.shape == (10, 10)
 
-    x45 = rotate(x, 45, resize=True)
+    x45 = rotate(x, np.pi / 4, resize=True)
     # new dimension should be d = sqrt(2 * (10/2)^2)
     assert x45.shape == (14, 14)
 
@@ -225,9 +227,9 @@ def test_rotate_center():
     x[4, 4] = 1
     refx = np.zeros((10, 10), dtype=np.float64)
     refx[2, 5] = 1
-    x20 = rotate(x, 20, order=0, center=(0, 0))
+    x20 = rotate(x, np.deg2rad(20), order=0, center=(0, 0))
     assert_array_almost_equal(x20, refx)
-    x0 = rotate(x20, -20, order=0, center=(0, 0))
+    x0 = rotate(x20, -np.deg2rad(20), order=0, center=(0, 0))
     assert_array_almost_equal(x0, x)
 
 
@@ -239,15 +241,85 @@ def test_rotate_resize_center():
     ref_x45[6, 0] = 1
     ref_x45[7, 0] = 1
 
-    x45 = rotate(x, 45, resize=True, center=(3, 3), order=0, mode='reflect')
+    x45 = rotate(x, np.pi / 4, resize=True, center=(3, 3), order=0, mode='reflect')
     # new dimension should be d = sqrt(2 * (10/2)^2)
     assert x45.shape == (14, 14)
     assert_array_equal(x45, ref_x45)
 
 
 def test_rotate_resize_90():
-    x90 = rotate(np.zeros((470, 230), dtype=np.float64), 90, resize=True)
+    x90 = rotate(np.zeros((470, 230), dtype=np.float64), np.pi / 2, resize=True)
     assert x90.shape == (230, 470)
+
+
+@pytest.mark.parametrize('angle', [0, 0.0, -0.0, np.int64(0), np.float32(0), False])
+def test_rotate_zero_angle_passes(angle):
+    # Exactly zero, of any type, passes without error or warning.
+    x = np.arange(25, dtype=float).reshape(5, 5)
+    with warnings.catch_warnings():
+        warnings.simplefilter('error')
+        assert_array_almost_equal(rotate(x, angle, preserve_range=True), x)
+
+
+@pytest.mark.parametrize('angle', [1, -1, 90, np.int8(1), np.uint16(90), True])
+def test_rotate_integer_angle_raises(angle):
+    x = np.zeros((5, 5))
+    with pytest.raises(TypeError, match='must be a float in radians'):
+        rotate(x, angle)
+
+
+@pytest.mark.parametrize('angle', [1.0, -2.0, 6.0, np.float32(3), np.float64(-5)])
+def test_rotate_whole_number_angle_warns(angle):
+    x = np.zeros((5, 5))
+    with pytest.warns(UserWarning, match='a whole number') as record:
+        rotate(x, angle)
+    assert len(record) == 1
+
+
+@pytest.mark.parametrize('angle', [2 * np.pi + 0.01, -7.5, np.float32(100.5)])
+def test_rotate_large_angle_warns(angle):
+    x = np.zeros((5, 5))
+    with pytest.warns(UserWarning, match='greater than 2π') as record:
+        rotate(x, angle)
+    assert len(record) == 1
+
+
+@pytest.mark.parametrize('angle', [1.0, 7.5])
+def test_rotate_angle_warning_points_to_caller(angle):
+    # The warning should point to the user's call, not into skimage.
+    with pytest.warns(UserWarning) as record:
+        rotate(np.zeros((5, 5)), angle)
+    assert len(record) == 1
+    assert record[0].filename == __file__
+
+
+def test_rotate_large_whole_angle_warns_twice():
+    # 90.0 is both a whole number and greater than 2π.
+    with pytest.warns(UserWarning) as record:
+        rotate(np.zeros((5, 5)), 90.0)
+    messages = [str(r.message) for r in record]
+    assert len(messages) == 2
+    assert 'a whole number' in messages[0]
+    assert 'greater than 2π' in messages[1]
+
+
+@pytest.mark.parametrize(
+    'angle', [0.5, -0.5, np.pi / 2, 2 * np.pi, -2 * np.pi, np.float32(1.5)]
+)
+def test_rotate_radian_angle_no_warning(angle):
+    x = np.zeros((5, 5))
+    with warnings.catch_warnings():
+        warnings.simplefilter('error')
+        rotate(x, angle)
+
+
+def test_rotate_uses_radians():
+    x = np.zeros((5, 5))
+    x[1, 1] = 1
+    # Counter-clockwise, as for np.rot90.
+    assert_array_almost_equal(rotate(x, np.pi / 2), np.rot90(x))
+    assert_array_almost_equal(rotate(x, -np.pi / 2), np.rot90(x, k=-1))
+    assert_array_almost_equal(rotate(x, np.pi), np.rot90(x, k=2))
 
 
 def test_rescale():
@@ -907,7 +979,7 @@ def test_order_0_warp_dtype(dtype):
 
     assert resize(img, (12, 12), order=0).dtype == dtype
     assert rescale(img, 0.5, order=0).dtype == dtype
-    assert rotate(img, 45, order=0).dtype == dtype
+    assert rotate(img, np.pi / 4, order=0).dtype == dtype
     assert warp_polar(img, order=0).dtype == dtype
     assert swirl(img, order=0).dtype == dtype
 
@@ -921,7 +993,7 @@ def test_nonzero_order_warp_dtype(dtype, order):
 
     assert resize(img, (12, 12), order=order).dtype == float_dtype
     assert rescale(img, 0.5, order=order).dtype == float_dtype
-    assert rotate(img, 45, order=order).dtype == float_dtype
+    assert rotate(img, np.pi / 4, order=order).dtype == float_dtype
     assert warp_polar(img, order=order).dtype == float_dtype
     assert swirl(img, order=order).dtype == float_dtype
 
