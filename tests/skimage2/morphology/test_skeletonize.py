@@ -91,10 +91,10 @@ class TestSkeletonize:
         image[10:-10, -100:-10] = 3
 
         # foreground object 2
-        rs, cs = draw.line(250, 150, 10, 280)
+        rs, cs = draw.line((250, 150), (10, 280), order_independent=False)
         for i in range(10):
             image[rs + i, cs] = 4
-        rs, cs = draw.line(10, 150, 250, 280)
+        rs, cs = draw.line((10, 150), (250, 280), order_independent=False)
         for i in range(20):
             image[rs + i, cs] = 5
 
