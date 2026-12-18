@@ -284,10 +284,8 @@ def hog(
                 for o, dr, dc in zip(orientations_arr, dr_arr, dc_arr):
                     centre = tuple([r * c_row + c_row // 2, c * c_col + c_col // 2])
                     rr, cc = draw.line(
-                        int(centre[0] - dc),
-                        int(centre[1] + dr),
-                        int(centre[0] + dc),
-                        int(centre[1] - dr),
+                        (int(centre[0] - dc), int(centre[1] + dr)),
+                        (int(centre[0] + dc), int(centre[1] - dr)),
                     )
                     hog_image[rr, cc] += orientation_histogram[r, c, o]
 
