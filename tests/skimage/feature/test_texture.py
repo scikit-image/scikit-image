@@ -40,6 +40,36 @@ class TestGLCM:
         )
         np.testing.assert_array_equal(result[:, :, 0, 3], expected4)
 
+    @pytest.mark.parametrize(
+        'angle, offset',
+        [
+            (0, (0, 1)),
+            (np.pi / 4, (1, 1)),
+            (np.pi / 2, (1, 0)),
+            (3 * np.pi / 4, (1, -1)),
+            (np.pi, (0, -1)),
+            (-np.pi / 2, (-1, 0)),
+        ],
+    )
+    def test_angle_directions(self, angle, offset):
+        # Each angle counts pairs with the second pixel at this (row, column)
+        # offset from the first, as described in the docstring. Every value
+        # in `image` is distinct, so each pair identifies its two positions.
+        image = np.arange(25, dtype=np.uint8).reshape(5, 5)
+        # 25 x 25 gray co-occurrence matrix for single passed distance and angle.
+        P00 = graycomatrix(image, [1], [angle], levels=25)[:, :, 0, 0]
+        # Unique values, at most one corresponding neighbor, so each pair occurs
+        # once, and `nonzero` finds every pair.
+        assert np.max(P00) == 1
+        # Gray levels of each pair, which are also the pixels' flat positions.
+        first_gray, second_gray = np.nonzero(P00)
+        # Row and column of each pixel in each pair.
+        first_indices = np.unravel_index(first_gray, image.shape)
+        second_indices = np.unravel_index(second_gray, image.shape)
+        # Each pair's offset from its first pixel to its second, by row and column.
+        assert np.all(second_indices[0] - first_indices[0] == offset[0])  # Row
+        assert np.all(second_indices[1] - first_indices[1] == offset[1])  # Col
+
     def test_output_symmetric_1(self):
         result = graycomatrix(self.image, [1], [np.pi / 2], 4, symmetric=True)
         assert result.shape == (4, 4, 1, 1)
