@@ -17,7 +17,7 @@ import plotly.io as pio
 import skimage
 from intersphinx_registry import get_intersphinx_mapping
 from packaging.version import parse
-from plotly.io._sg_scraper import plotly_sg_scraper
+from plotly.io.sg_scraper import plotly_sg_scraper
 from sphinx_gallery.sorting import ExplicitOrder
 from sphinx_gallery.utils import _has_optipng
 
@@ -145,10 +145,10 @@ sphinx_gallery_conf = {
     },
     # Remove sphinx_gallery_thumbnail_number from generated files
     "remove_config_comments": True,
-    # `True` defaults to the number of jobs used by Sphinx (see its flag `-j`)
-    #   Temporarily disabled because plotly scraper isn't parallel-safe
-    #   (see https://github.com/plotly/plotly.py/issues/4959)!
-    # "parallel": True,
+    # `True` defaults to the number of jobs used by Sphinx (see its flag `-j`).
+    # Needs plotly >= 7.1, whose scraper is parallel-safe
+    # (https://github.com/plotly/plotly.py/issues/4959).
+    "parallel": True,
 }
 
 
