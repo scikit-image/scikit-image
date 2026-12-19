@@ -194,9 +194,7 @@ def resize(
                     "channel_axis=None to reshape along all axes."
                 )
             output_shape = (
-                output_shape[:channel_axis]
-                + output_shape[channel_axis + 1 :]
-                + (nc,)
+                output_shape[:channel_axis] + output_shape[channel_axis + 1 :] + (nc,)
             )
         else:
             raise ValueError(
