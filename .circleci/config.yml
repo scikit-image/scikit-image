@@ -69,13 +69,30 @@ jobs:
           key: ccache-v3-{{ .Branch }}-{{ .Revision }}
           paths:
             - ~/.cache/ccache
+      # TEMPORARY: machine and memory diagnostics for the parallel gallery.
+      - run:
+          name: Machine info
+          command: |
+            nproc
+            lscpu
+            free -m
       - run:
           name: Build doc
           no_output_timeout: 50m
           command: |
+            # TEMPORARY: CPU, memory and swap every 10 s during the build.
+            vmstat -t -w 10 > /tmp/vmstat.log &
             cd doc
             PYTHON=python3 make clean
             PYTHON=python3 SPHINXOPTS="-W -j auto" make html
+      - run:
+          name: Memory log summary
+          when: always
+          command: |
+            cat /tmp/vmstat.log
+      - store_artifacts:
+          path: /tmp/vmstat.log
+          destination: vmstat.log
       - save_cache:
           name: Cache data files
           key: data-v1-{{ checksum "src/skimage/data/_registry.py" }}
