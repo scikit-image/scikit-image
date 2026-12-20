@@ -8,6 +8,7 @@ foreach ext: cpp_extensions
     cpp_args: cython_cpp_args,
     include_directories: ['../../_skimage2/_shared'],
     dependencies: [np_dep],
+    limited_api: limited_api_ver,
     install: true,
     subdir: '_skimage2/util'
   )
@@ -17,6 +18,7 @@ python_sources = [
   '__init__.py',
   '__init__.pyi',
   '_value_rescaling.py',
+  '_estimation.py',
   '_invert.py',
   '_label.py',
   '_map_array.py',

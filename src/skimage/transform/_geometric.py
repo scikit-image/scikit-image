@@ -3,6 +3,7 @@ from _skimage2.transform._geometric import (
     EssentialMatrixTransform as EssentialMatrixTransform,
     EuclideanTransform as EuclideanTransform,
     FundamentalMatrixTransform as FundamentalMatrixTransform,
+    GeometricTransform as GeometricTransform,
     PiecewiseAffineTransform as PiecewiseAffineTransform,
     PolynomialTransform as PolynomialTransform,
     ProjectiveTransform as ProjectiveTransform,
@@ -23,9 +24,10 @@ from _skimage2.transform._geometric import (  # noqa: F401
 )
 
 
-from skimage._doctest_adapters import adapt_doctests
+from skimage._doctest_adapters import adapt_doctests, _is_from_shim
 
-adapt_doctests(globals())
+# Don't wrap the base class: the public transforms subclass the original.
+adapt_doctests(globals(), skip_names=('GeometricTransform', '_GeometricTransform'))
 
 # Use the fact that geometric classes inherit from ABC, and therefore implement
 # 'register', to fix inheritance checks after subclassing in adapt_doctests.
@@ -61,6 +63,9 @@ for _c in (
     EuclideanTransform,
     SimilarityTransform,
 ):
+    # Stop if we've picked up skimage2 class, rather than our own subclass.
+    assert _is_from_shim(_c, __name__)
+    # Patch __add__ to deal with subclass algorithm.
     _c.__add__ = _ptf__add__
 
 
@@ -72,6 +77,7 @@ __all__ = [
     'EssentialMatrixTransform',
     'EuclideanTransform',
     'FundamentalMatrixTransform',
+    'GeometricTransform',
     'PiecewiseAffineTransform',
     'PolynomialTransform',
     'ProjectiveTransform',
