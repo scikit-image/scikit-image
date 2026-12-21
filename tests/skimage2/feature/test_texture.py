@@ -61,14 +61,35 @@ class TestGLCM:
         # Unique values, at most one corresponding neighbor, so each pair occurs
         # once, and `nonzero` finds every pair.
         assert np.max(P00) == 1
-        # Gray levels of each pair, which are also the pixels' flat positions.
+        # Row and column of each non-zero entry in P00: the gray levels of the
+        # first and second pixel of each counted pair. Because `image` is a
+        # reshaped `np.arange(25)`, each gray level is also its pixel's flat
+        # position in `image`.
         first_gray, second_gray = np.nonzero(P00)
-        # Row and column of each pixel in each pair.
+        # Row and column in original `image` for each pixel in each pair,
+        # effectively reversing the `reshape` used to construct `image`.
         first_indices = np.unravel_index(first_gray, image.shape)
         second_indices = np.unravel_index(second_gray, image.shape)
         # Each pair's offset from its first pixel to its second, by row and column.
         assert np.all(second_indices[0] - first_indices[0] == offset[0])  # Row
         assert np.all(second_indices[1] - first_indices[1] == offset[1])  # Col
+
+    @pytest.mark.parametrize(
+        'angle, expected',
+        [
+            # Right: pairs 0 -> 0 and 1 -> 1.
+            (0, [[1, 0], [0, 1]]),
+            # Down: pairs 0 -> 1, twice.
+            (np.pi / 2, [[0, 2], [0, 0]]),
+            # Up: pairs 1 -> 0, twice.
+            (-np.pi / 2, [[0, 0], [2, 0]]),
+        ],
+    )
+    def test_angle_directions_2x2(self, angle, expected):
+        # Hand-worked pairs for a 2 x 2 image.
+        image = [[0, 0], [1, 1]]
+        P00 = graycomatrix(image, [1], [angle], levels=2)[:, :, 0, 0]
+        np.testing.assert_array_equal(P00, expected)
 
     def test_output_symmetric_1(self):
         result = graycomatrix(self.image, [1], [np.pi / 2], 4, symmetric=True)
