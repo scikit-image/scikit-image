@@ -11,9 +11,9 @@ __all__ = [
     "StudholmeAffineSolver",
     "LucasKanadeAffineSolver",
     "ECCAffineSolver",
-    "AffineTransform",
-    "EuclideanTransform",
-    "TranslationTransform",
+    "AffineMotion",
+    "EuclideanMotion",
+    "TranslationMotion",
     "GaussianPyramid",
 ]
 
@@ -23,9 +23,9 @@ from ._affine import (
     StudholmeAffineSolver,
     LucasKanadeAffineSolver,
     ECCAffineSolver,
-    AffineTransform,
-    EuclideanTransform,
-    TranslationTransform,
+    AffineMotion,
+    EuclideanMotion,
+    TranslationMotion,
     GaussianPyramid,
 )
 from ._optical_flow import optical_flow_ilk, optical_flow_tvl1

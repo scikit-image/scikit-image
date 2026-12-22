@@ -26,8 +26,8 @@ def _unit_matrix(ndim, i, j):
     return matrix
 
 
-class AffineTransform:
-    """Affine transform.
+class AffineMotion:
+    """Affine motion.
 
     Parameters
     ----------
@@ -89,8 +89,8 @@ class AffineTransform:
         return scaled_matrix
 
 
-class EuclideanTransform(AffineTransform):
-    """Euclidean transform.
+class EuclideanMotion(AffineMotion):
+    """Euclidean motion.
 
     Parameters
     ----------
@@ -124,8 +124,8 @@ class EuclideanTransform(AffineTransform):
         return np.array(translations + rotations)
 
 
-class TranslationTransform(AffineTransform):
-    """Translation transform.
+class TranslationMotion(AffineMotion):
+    """Translation motion.
 
     Parameters
     ----------
@@ -243,7 +243,7 @@ class _AffineSolver(ABC):
 
         Parameters
         ----------
-        model_class : AffineTransform
+        model_class : AffineMotion
             The affine transform class.
         order : int
             The interpolation order used in :func:`scipy.ndimage.affine_tranform`.
@@ -292,12 +292,12 @@ class _AffineSolver(ABC):
             Moving image and weights.
         channel_axis : int
             Index of the channel axis
-        matrix : ski.transform.Transform or ndarray
+        matrix : AffineMotion or ndarray
             Initial homogeneous transformation matrix.
 
         Returns
         -------
-        tfm : AffineTransform
+        tfm : AffineMotion
             The estimated transform.
         """
 
@@ -334,8 +334,8 @@ class StudholmeAffineSolver(_AffineSolver):
         Parameters
         ----------
         model_class : type
-            Transform class: `AffineTransform`, `EuclideanTransform` or
-            `TranslationTransform`.
+            Motion class: `AffineMotion`, `EuclideanMotion` or
+            `TranslationMotion`.
         order : int
             Order of the spline interpolation.
         cost_function : Callable
@@ -430,12 +430,12 @@ class StudholmeAffineSolver(_AffineSolver):
             Moving image and weights.
         channel_axis : int
             Index of the channel axis.
-        matrix : ski.transform.Transform or ndarray
+        matrix : AffineMotion or ndarray
             Initial homogeneous transformation matrix.
 
         Returns
         -------
-        tfm : AffineTransform
+        tfm : AffineMotion
             The estimated transform.
         """
 
@@ -449,7 +449,7 @@ class StudholmeAffineSolver(_AffineSolver):
         if matrix is None:
             matrix = np.eye(ndim + 1, dtype=np.float64)
 
-        if isinstance(matrix, AffineTransform):
+        if isinstance(matrix, AffineMotion):
             matrix = matrix.params
 
         # Increments around the image center, with the translations in units of
@@ -501,7 +501,7 @@ class StudholmeAffineSolver(_AffineSolver):
 
             x0 = x
 
-        matrix = AffineTransform(matrix @ expm(np.tensordot(x, generators, 1)))
+        matrix = AffineMotion(matrix @ expm(np.tensordot(x, generators, 1)))
         return matrix
 
 
@@ -526,8 +526,8 @@ class LucasKanadeAffineSolver(_AffineSolver):
         Parameters
         ----------
         model_class : type
-            Transform class: `AffineTransform`, `EuclideanTransform` or
-            `TranslationTransform`.
+            Motion class: `AffineMotion`, `EuclideanMotion` or
+            `TranslationMotion`.
         order : int
             Order of the spline interpolation.
         max_iter : int
@@ -552,12 +552,12 @@ class LucasKanadeAffineSolver(_AffineSolver):
             Moving image and weights.
         channel_axis : int
             Index of the channel axis.
-        matrix : ski.transform.Transform or ndarray
+        matrix : AffineMotion or ndarray
             Initial homogeneous transformation matrix.
 
         Returns
         -------
-        tfm : AffineTransform
+        tfm : AffineMotion
             The estimated transform.
         """
         ref, mov = [
@@ -571,7 +571,7 @@ class LucasKanadeAffineSolver(_AffineSolver):
         if matrix is None:
             matrix = np.eye(ndim + 1, dtype=np.float64)
 
-        if isinstance(matrix, AffineTransform):
+        if isinstance(matrix, AffineMotion):
             matrix = matrix.params
 
         # Compute the ij grids along each non channel axis
@@ -626,7 +626,7 @@ class LucasKanadeAffineSolver(_AffineSolver):
             if np.linalg.norm(r) < self._tol:
                 break
 
-        return AffineTransform(matrix)
+        return AffineMotion(matrix)
 
     def _warp(self, ref, mov, matrix):
         """Warp each channel of the moving image, and the weights of the pair."""
@@ -886,9 +886,9 @@ class AffineTransformType(StrEnum):
 
 
 TRANSFORM_REGISTRY = {
-    AffineTransformType.AFFINE: AffineTransform,
-    AffineTransformType.EUCLIDEAN: EuclideanTransform,
-    AffineTransformType.TRANSLATION: TranslationTransform,
+    AffineTransformType.AFFINE: AffineMotion,
+    AffineTransformType.EUCLIDEAN: EuclideanMotion,
+    AffineTransformType.TRANSLATION: TranslationMotion,
 }
 
 
@@ -982,12 +982,12 @@ def estimate_affine(
         The configuration of the solver or its name as a string "studholme", "lucas-kanade" or "ecc".
     pyramid : GaussianPyramid or None, optional
         A pyramid generator. If ``None``, no pyramid is used. By default, a Gaussian pyramid downscaling by 2 down to a size of 32 pixels is used.
-    matrix : ndarray or ski.transform.Transform
+    matrix : ndarray or AffineMotion
         The initial transform.
 
     Returns
     -------
-    transform : ski.transform.AffineTransform
+    transform : AffineMotion
         The estimated affine transform.
 
     Notes
@@ -1039,7 +1039,7 @@ def estimate_affine(
 
     # Rescale the initial matrix if any to the coarsest level
     if matrix is not None:
-        matrix = AffineTransform(matrix).params
+        matrix = AffineMotion(matrix).params
         matrix = solver._scale_matrix(matrix, pyramid.first_scale(ref[0].shape))
 
     # Estimate at the coarsest-level
@@ -1060,4 +1060,4 @@ def estimate_affine(
             channel_axis=0,
         ).params
 
-    return AffineTransform(matrix)
+    return AffineMotion(matrix)
