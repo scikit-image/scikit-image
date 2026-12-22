@@ -516,6 +516,7 @@ class StudholmeAffineSolver(_AffineSolver):
         max_trial=10,
         min_trial=3,
         options=None,
+        rng=None,
     ):
         """
         Initialize the solver
@@ -538,8 +539,13 @@ class StudholmeAffineSolver(_AffineSolver):
             Minimum number of trials with random directions.
         options : dict
             Dictionnary of options passed to :func:`scipy.minimize`.
+        rng : {numpy.random.Generator, int}, optional
+            Pseudo-random number generator for the random search directions.
+            By default, a PCG64 generator is used (see :func:`numpy.random.default_rng`).
+            If `rng` is an int, it is used to seed the generator.
         """
         super().__init__(model_class=model_class, order=order)
+        self._rng = np.random.default_rng(rng)
         self._cost_function = cost_function
         self.minimizer_str = minimizer
         self.max_trial = max_trial
@@ -709,7 +715,9 @@ class StudholmeAffineSolver(_AffineSolver):
         x = parameters
         x0 = x
         for trial in range(self.max_trial):
-            options["direc"] = 0.25 * stats.ortho_group.rvs(dim=len(parameters))
+            options["direc"] = 0.25 * stats.ortho_group.rvs(
+                dim=len(parameters), random_state=self._rng
+            )
             try:
                 # Minimize the cost function
                 result = minimize(
@@ -1587,6 +1595,7 @@ class StudholmeAffineSolverConfig(AffineSolverConfig):
 
     type: AffineSolverType = AffineSolverType.STUDHOLME
     order: int = 3
+    rng: np.random.Generator | int | None = None
 
 
 @dataclass
