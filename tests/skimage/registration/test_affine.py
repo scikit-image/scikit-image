@@ -214,14 +214,7 @@ def test_register_affine_dtype(data_2d_grayscale, solver, dtype):
 
 @pytest.mark.parametrize("solver", solvers)
 @pytest.mark.parametrize("model", models)
-def test_register_affine_model(data_2d_grayscale, solver, model, request):
-    if solver == "studholme" and model == "affine":
-        request.applymarker(
-            pytest.mark.xfail(
-                reason="Studholme's random Powell directions often miss affine "
-                "transforms: TRE ranges from 0.2 to 30 px depending on the seed."
-            )
-        )
+def test_register_affine_model(data_2d_grayscale, solver, model):
     reference = data_2d_grayscale
     forward = create_matrix(reference.shape, model)
     moving = ndi.affine_transform(reference, forward)
@@ -314,7 +307,10 @@ def test_3d(data_3d, solver, model, request):
             pytest.mark.xfail(reason="ECC has no 3D Euclidean Jacobian.")
         )
     if solver == "studholme" and model != "translation":
-        pytest.xfail("Studholme's Euler angles fail in 3D (and take up to a minute).")
+        pytest.xfail(
+            "Studholme in 3D depends on the seed (euclidean: 3 of 4 seeds pass) "
+            "and is slow (affine: 2.5 min)."
+        )
     reference = data_3d
     forward = create_matrix(reference.shape, model)
     moving = ndi.affine_transform(reference, forward)
@@ -360,16 +356,6 @@ def test_warp_weights_stay_in_unit_interval():
     warped = _affine._warp_weights(weights, matrix)
     assert warped.min() >= 0
     assert warped.max() <= 1
-
-
-@pytest.mark.parametrize("model", models)
-def test_center_and_normalize(model):
-    shape = [128, 128]
-    solver = ski.registration.StudholmeAffineSolver(model)
-    mat_a = create_matrix(shape, model)
-    mat_b = solver._center_and_normalize(mat_a, [1, *shape])
-    mat_c = solver._invert_center_and_normalize(mat_b, [1, *shape])
-    assert np.abs(mat_a - mat_c).max() < 1e-6
 
 
 @pytest.mark.parametrize("solver", solvers)

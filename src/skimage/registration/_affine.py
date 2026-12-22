@@ -630,67 +630,7 @@ class StudholmeAffineSolver(_AffineSolver):
         self.options = options.copy()
         self.options["maxiter"] = max_iter
 
-    def _center_and_normalize(self, matrix, shape):
-        """
-        Center and normalize the matrix.
-
-        Parameters
-        ----------
-        matrix : ndarray
-            The homogenenous matrix.
-        shape : tuple
-            The shape of the image (including channels).
-
-        Returns
-        -------
-        matrix : ndarray
-            The homogenenous matrix centered and scaled.
-        """
-        ndim = len(shape) - 1
-        if matrix.shape[0] != ndim + 1 or matrix.shape[1] != ndim + 1:
-            raise ValueError(
-                f"Shape of matrix {matrix.shape} and shape {shape} do not match."
-            )
-        center = np.array(shape[1:], dtype=np.float64) / 2
-        T = np.eye(ndim + 1)
-        T[:ndim, -1] = center
-        new_matrix = np.linalg.inv(T) @ matrix @ T
-        new_matrix[:ndim, -1] /= center
-
-        # Ensure the matrix is homogeneous
-        new_matrix[-1, :] = 0
-        new_matrix[-1, -1] = 1
-        return new_matrix
-
-    def _invert_center_and_normalize(self, matrix, shape):
-        """Decenter and denormalize the matrix.
-
-        Parameters
-        ----------
-        matrix : ndarray
-            The homogenenous matrix.
-        shape : tuple
-            The shape of the image (including channels).
-
-        Returns
-        -------
-        matrix : ndarray
-            The homogenenous matrix decentered and denormalized.
-        """
-        ndim = len(shape) - 1
-        center = np.array(shape[1:], dtype=np.float64) / 2
-        T = np.eye(ndim + 1)
-        T[:ndim, -1] = center
-        new_matrix = matrix.copy().astype(np.float64)
-        new_matrix[:ndim, -1] *= center
-        new_matrix = T @ new_matrix @ np.linalg.inv(T)
-
-        # Ensure the matrix is homogeneous
-        new_matrix[-1, :] = 0
-        new_matrix[-1, -1] = 1
-        return new_matrix
-
-    def cost(self, parameters, reference_image, moving_image):
+    def cost(self, parameters, reference_image, moving_image, matrix, generators):
         """Compute the cost function for the given image pair and parameters.
 
         Parameters
@@ -700,18 +640,18 @@ class StudholmeAffineSolver(_AffineSolver):
         moving_image : tuple of ndarray
             The moving image and weights to register.
         parameters : ndarray
-            Vector of parameters.
+            Vector of parameters, one per generator.
+        matrix : ndarray of shape (ndim + 1, ndim + 1)
+            Homogeneous matrix composed with the increment.
+        generators : ndarray of shape (K, ndim + 1, ndim + 1)
+            Generators of the increment ``expm(np.tensordot(parameters, generators, 1))``.
 
         Returns
         -------
         cost : float
             The value of the cost function.
         """
-        ndim = reference_image[0].ndim - 1
-
-        # Normalize the parameers
-        matrix = self._parameter_vector_to_matrix(parameters, ndim)
-        matrix = self._invert_center_and_normalize(matrix, reference_image[0].shape)
+        matrix = matrix @ expm(np.tensordot(parameters, generators, 1))
 
         # Transform each channel of the image and weights
         moving_image_warp = [
@@ -771,13 +711,22 @@ class StudholmeAffineSolver(_AffineSolver):
         if isinstance(matrix, AffineTransform):
             matrix = matrix.params
 
-        matrix = self._center_and_normalize(matrix, ref[0].shape)
-        parameters = self._matrix_to_parameter_vector(matrix)
+        # Increments around the image center, with the translations in units of
+        # the half-size, so that all parameters have comparable scales
+        center = np.array(ref[0].shape[1:], dtype=np.float64) / 2
+        centering = np.eye(ndim + 1)
+        centering[:ndim, -1] = center
+        generators = self._model_class.generators(ndim)
+        generators[:, :ndim, -1] *= center
+        generators = centering @ generators @ np.linalg.inv(centering)
+        parameters = np.zeros(len(generators))
 
         f = partial(
             self.cost,
             reference_image=ref,
             moving_image=mov,
+            matrix=matrix,
+            generators=generators,
         )
 
         options = self.options.copy()
@@ -811,10 +760,7 @@ class StudholmeAffineSolver(_AffineSolver):
 
             x0 = x  # np.random.normal(x, 0.001)
 
-        matrix = self._parameter_vector_to_matrix(x, ndim)
-        matrix = self._invert_center_and_normalize(matrix, ref[0].shape)
-
-        matrix = AffineTransform(matrix)
+        matrix = AffineTransform(matrix @ expm(np.tensordot(x, generators, 1)))
         return matrix
 
 
