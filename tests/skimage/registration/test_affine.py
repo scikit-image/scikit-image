@@ -160,6 +160,22 @@ def test_initial_matrix_through_pyramid(data_2d_grayscale):
     np.testing.assert_allclose(tfm.params, matrix)
 
 
+@pytest.mark.parametrize(
+    "as_input", [ski.registration.AffineMotion, lambda m: m.astype(int)]
+)
+def test_initial_matrix_types(data_2d_grayscale, as_input):
+    # The initial matrix can be an AffineMotion or an integer array
+    matrix = np.array([[1.0, 0, 3], [0, 1, -2], [0, 0, 1]])
+    config = _affine.LucasKanadeAffineSolverConfig(max_iter=0)
+    tfm = ski.registration.estimate_affine(
+        data_2d_grayscale,
+        data_2d_grayscale,
+        matrix=as_input(matrix),
+        solver_config=config,
+    )
+    np.testing.assert_allclose(tfm.params, matrix)
+
+
 def test_studholme_cost_uses_order():
     image = np.random.default_rng(0).random((1, 16, 16))
     pair = (image, np.ones_like(image))

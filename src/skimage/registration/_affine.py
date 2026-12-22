@@ -1176,7 +1176,9 @@ def estimate_affine(
 
     # Rescale the initial matrix if any to the coarsest level
     if matrix is not None:
-        matrix = AffineMotion(matrix).params
+        if isinstance(matrix, AffineMotion):
+            matrix = matrix.params
+        matrix = np.asarray(matrix, dtype=np.float64)
         matrix = solver._scale_matrix(matrix, pyramid.first_scale(ref[0].shape))
 
     # Estimate at the coarsest-level
