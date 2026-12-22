@@ -1,4 +1,4 @@
-"""Affine registration"""
+"""Affine registration."""
 
 import warnings
 from abc import ABC, abstractmethod
@@ -49,11 +49,11 @@ class AffineMotion:
 
     @staticmethod
     def generators(ndim):
-        """Return the generators of the transforms, as homogeneous matrices.
+        """Return the generators of the motion, as homogeneous matrices.
 
         The translations along each axis, then one generator per entry of the
-        linear part, row by row. A small transform is
-        ``expm(np.tensordot(xi, generators, 1))``.
+        linear part, row by row. A small motion is
+        ``scipy.linalg.expm(np.tensordot(xi, generators, 1))``.
 
         Parameters
         ----------
@@ -91,7 +91,7 @@ class EuclideanMotion(AffineMotion):
 
     @staticmethod
     def generators(ndim):
-        """Return the generators of the transforms, as homogeneous matrices.
+        """Return the generators of the motion, as homogeneous matrices.
 
         The translations along each axis, then one rotation per plane (i, j),
         i < j, turning axis i towards axis j.
@@ -134,7 +134,7 @@ class TranslationMotion(AffineMotion):
 
     @staticmethod
     def generators(ndim):
-        """Return the generators of the transforms, as homogeneous matrices.
+        """Return the generators of the motion, as homogeneous matrices.
 
         The translations along each axis.
 
@@ -330,18 +330,18 @@ class StudholmeAffineSolver(_AffineSolver):
         Motion class: `AffineMotion`, `EuclideanMotion` or
         `TranslationMotion`.
     order : int, optional
-        Order of the spline interpolation.
+        Order of the spline interpolation. Default is 3.
     cost_function : callable, optional
         Cost function to minimize, called as
         ``cost_function(reference, warped_moving, weights)``.
     minimizer : str, optional
-        Method of :func:`scipy.optimize.minimize`.
+        Method of :func:`scipy.optimize.minimize`. Default is ``"Powell"``.
     max_iter : int, optional
-        Maximum number of iterations of the minimizer.
+        Maximum number of iterations of the minimizer. Default is 100.
     max_trial : int, optional
-        Maximum number of trials with random search directions.
+        Maximum number of trials with random search directions. Default is 10.
     min_trial : int, optional
-        Minimum number of trials with random search directions.
+        Minimum number of trials with random search directions. Default is 3.
     options : dict, optional
         Options passed to :func:`scipy.optimize.minimize`. By default
         ``{"maxfev": 10000, "disp": False, "xtol": 1e-6, "ftol": 1e-4}``;
@@ -358,6 +358,7 @@ class StudholmeAffineSolver(_AffineSolver):
     .. [1] C. Studholme, D. L. G. Hill and D. J. Hawkes, "An overlap invariant
            entropy measure of 3D medical image alignment", Pattern
            Recognition, vol. 32, no. 1, pp. 71-86, 1999.
+           :DOI:`10.1016/S0031-3203(98)00091-0`
     """
 
     def __init__(
@@ -398,9 +399,9 @@ class StudholmeAffineSolver(_AffineSolver):
         parameters : ndarray of shape (K,)
             Parameters of the increment, one per generator.
         reference_image : tuple of ndarray
-            The reference image and weights as a tuple.
+            The reference image and its weights, with the channel axis first.
         moving_image : tuple of ndarray
-            The moving image and weights to register.
+            The moving image and its weights, with the channel axis first.
         matrix : ndarray of shape (D + 1, D + 1)
             Homogeneous matrix composed with the increment.
         generators : ndarray of shape (K, D + 1, D + 1)
@@ -411,6 +412,12 @@ class StudholmeAffineSolver(_AffineSolver):
         -------
         cost : float
             The value of the cost function.
+
+        Raises
+        ------
+        ValueError
+            If the mean weight of the overlap is below 0.1, or if the cost
+            function returns NaN.
         """
         matrix = matrix @ expm(np.tensordot(parameters, generators, 1))
 
@@ -531,11 +538,15 @@ class StudholmeAffineSolver(_AffineSolver):
 
 
 class LucasKanadeAffineSolver(_AffineSolver):
-    """Lucas-Kanade affine solver.
+    """Affine registration minimizing the sum of squared differences.
 
-    Gauss-Newton minimization of the sum of squared differences between the
-    reference and the warped moving image, with compositional updates, as in
-    [1]_; see [2]_ for the family of Lucas-Kanade algorithms.
+    The sum of squared differences between the reference and the warped
+    moving image is minimized by Gauss-Newton, linearized with the gradient
+    of the reference, as in [1]_: each step is a small motion of the
+    reference towards the warped image, and the matrix is composed with the
+    inverse of that motion, written with :func:`scipy.linalg.expm`. This is
+    the inverse compositional algorithm of [2]_. The Hessian is recomputed at
+    each iteration, since the weights of the overlap change with the warp.
 
     Parameters
     ----------
@@ -543,16 +554,18 @@ class LucasKanadeAffineSolver(_AffineSolver):
         Motion class: `AffineMotion`, `EuclideanMotion` or
         `TranslationMotion`.
     order : int, optional
-        Order of the spline interpolation.
+        Order of the spline interpolation. Default is 3.
     max_iter : int, optional
-        Maximum number of iterations.
+        Maximum number of iterations. Default is 200.
     tol : float, optional
-        Stop when the norm of the update vector is below `tol`.
+        Stop when the norm of the update vector is below `tol`. Default is
+        1e-6.
 
     References
     ----------
     .. [1] J.-Y. Bouguet, "Pyramidal implementation of the affine Lucas Kanade
-           feature tracker", 1999.
+           feature tracker: description of the algorithm", Intel Corporation,
+           Microprocessor Research Labs.
            http://robots.stanford.edu/cs223b04/algo_affine_tracking.pdf
     .. [2] S. Baker and I. Matthews, "Lucas-Kanade 20 years on: a unifying
            framework", International Journal of Computer Vision, vol. 56,
@@ -586,6 +599,12 @@ class LucasKanadeAffineSolver(_AffineSolver):
         -------
         motion : AffineMotion
             The estimated motion.
+
+        Warns
+        -----
+        UserWarning
+            If the linear system of a step is singular. The iterations then
+            stop.
         """
         ref, mov = [
             _shuffle_axes_and_unpack_weights_if_necessary(image, channel_axis)
@@ -682,13 +701,15 @@ class LucasKanadeAffineSolver(_AffineSolver):
 
 
 class ECCAffineSolver(LucasKanadeAffineSolver):
-    """Enhanced correlation coefficient (ECC) affine solver.
+    """Affine registration maximizing the enhanced correlation coefficient.
 
     Maximizes the correlation coefficient between the reference and the
     warped moving image [1]_, which is invariant to changes of brightness and
-    contrast. It is the Lucas-Kanade solver with the step of eq. (19) of [1]_
-    (Lemma 1 when that step is not defined) and a backtracking line search on
-    the correlation coefficient.
+    contrast. It is the inverse compositional ECC algorithm (Section 3.3 of
+    [1]_): the Lucas-Kanade solver with the step of eq. (19) of [1]_ (Lemma 1
+    when that step is not defined) and a backtracking line search on the
+    correlation coefficient. The iterations also stop when no step along the
+    update increases the correlation coefficient.
 
     Parameters
     ----------
@@ -696,11 +717,12 @@ class ECCAffineSolver(LucasKanadeAffineSolver):
         Motion class: `AffineMotion`, `EuclideanMotion` or
         `TranslationMotion`.
     order : int, optional
-        Order of the spline interpolation.
+        Order of the spline interpolation. Default is 3.
     max_iter : int, optional
-        Maximum number of iterations.
+        Maximum number of iterations. Default is 200.
     tol : float, optional
-        Stop when the norm of the update vector is below `tol`.
+        Stop when the norm of the update vector is below `tol`. Default is
+        1e-6.
 
     Notes
     -----
@@ -770,9 +792,15 @@ class GaussianPyramid:
     Parameters
     ----------
     downscale : float, optional
-        Downscaling factor between successive levels.
+        Downscaling factor between successive levels. Default is 2.
     min_size : int, optional
         Minimum size, in pixels, of the coarsest level along each spatial axis.
+        Default is 32.
+
+    Attributes
+    ----------
+    downscale : float
+        Downscaling factor between successive levels.
     """
 
     def __init__(self, downscale=2.0, min_size=32):
@@ -825,6 +853,7 @@ class GaussianPyramid:
             to the image. Without weights, the weights are ones.
         channel_axis : int or None, optional
             Index of the channel axis, or ``None`` if the image has none.
+            Default is 0.
 
         Returns
         -------
@@ -967,9 +996,13 @@ class StudholmeAffineSolverConfig(AffineSolverConfig):
     type : AffineSolverType, optional
         Solver type; keep the default.
     order : int, optional
-        Order of the spline interpolation.
+        Order of the spline interpolation. Default is 3.
     rng : {`numpy.random.Generator`, int}, optional
-        Pseudo-random number generator for the random search directions.
+        Pseudo-random number generator.
+        By default, a PCG64 generator is used (see :func:`numpy.random.default_rng`).
+        If `rng` is an int, it is used to seed the generator.
+
+        The PRNG draws the random search directions.
     """
 
     type: AffineSolverType = AffineSolverType.STUDHOLME
@@ -986,11 +1019,12 @@ class LucasKanadeAffineSolverConfig(AffineSolverConfig):
     type : AffineSolverType, optional
         Solver type; keep the default.
     order : int, optional
-        Order of the spline interpolation.
+        Order of the spline interpolation. Default is 3.
     max_iter : int, optional
-        Maximum number of iterations.
+        Maximum number of iterations. Default is 200.
     tol : float, optional
-        Stop when the norm of the update vector is below `tol`.
+        Stop when the norm of the update vector is below `tol`. Default is
+        1e-6.
     """
 
     type: AffineSolverType = AffineSolverType.LUCASKANADE
@@ -1008,11 +1042,12 @@ class ECCAffineSolverConfig(AffineSolverConfig):
     type : AffineSolverType, optional
         Solver type; keep the default.
     order : int, optional
-        Order of the spline interpolation.
+        Order of the spline interpolation. Default is 3.
     max_iter : int, optional
-        Maximum number of iterations.
+        Maximum number of iterations. Default is 200.
     tol : float, optional
-        Stop when the norm of the update vector is below `tol`.
+        Stop when the norm of the update vector is below `tol`. Default is
+        1e-6.
     """
 
     type: AffineSolverType = AffineSolverType.ECC
@@ -1056,15 +1091,16 @@ def estimate_affine(
     channel_axis : int or None, optional
         Index of the channel axis, or ``None`` if the images have none.
     motion_type : {"affine", "euclidean", "translation"} or AffineMotionType, optional
-        Type of motion to estimate.
+        Type of motion to estimate. Default is ``"affine"``.
     solver_config : {"lucas-kanade", "ecc", "studholme"} or AffineSolverConfig, optional
         Solver, by name with its default settings, or as a configuration such
-        as ``ECCAffineSolverConfig(max_iter=100)``.
+        as ``ECCAffineSolverConfig(max_iter=100)``. Default is
+        ``"lucas-kanade"``.
     pyramid : GaussianPyramid or None, optional
-        Pyramid for coarse-to-fine estimation. By default, a Gaussian pyramid
-        downscaling by 2 down to a size of 32 pixels. If ``None``, the images
-        are registered at full resolution only.
-    matrix : ndarray of shape (D + 1, D + 1) or AffineMotion, optional
+        Pyramid for coarse-to-fine estimation. Default is
+        ``GaussianPyramid()``, downscaling by 2 down to a size of 32 pixels.
+        If ``None``, the images are registered at full resolution only.
+    matrix : AffineMotion or ndarray of shape (D + 1, D + 1), optional
         Initial homogeneous matrix, at full resolution, D being the number of
         spatial dimensions. The identity by default.
 
