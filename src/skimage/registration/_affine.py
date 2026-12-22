@@ -322,7 +322,7 @@ class StudholmeAffineSolver(_AffineSolver):
 
     By default, the cost is minus the normalized mutual information [1]_
     (:func:`skimage.metrics.normalized_mutual_information`), which can also
-    register images of different modalities. The minimizer is restarted with
+    register images of different modalities. Powell's method is restarted with
     random search directions.
 
     Parameters
@@ -335,8 +335,6 @@ class StudholmeAffineSolver(_AffineSolver):
     cost_function : callable, optional
         Cost function to minimize, called as
         ``cost_function(reference, warped_moving, weights)``.
-    minimizer : str, optional
-        Method of :func:`scipy.optimize.minimize`. Default is ``"Powell"``.
     max_iter : int, optional
         Maximum number of iterations of the minimizer. Default is 100.
     max_trial : int, optional
@@ -344,8 +342,8 @@ class StudholmeAffineSolver(_AffineSolver):
     min_trial : int, optional
         Minimum number of trials with random search directions. Default is 3.
     options : dict, optional
-        Options passed to :func:`scipy.optimize.minimize`. By default
-        ``{"maxfev": 10000, "disp": False, "xtol": 1e-6, "ftol": 1e-4}``;
+        Options of Powell's method in :func:`scipy.optimize.minimize`. By
+        default ``{"maxfev": 10000, "disp": False, "xtol": 1e-6, "ftol": 1e-4}``;
         ``"maxiter"`` is set from `max_iter`.
     rng : {`numpy.random.Generator`, int}, optional
         Pseudo-random number generator.
@@ -369,7 +367,6 @@ class StudholmeAffineSolver(_AffineSolver):
         cost_function=lambda im0, im1, w: (
             -normalized_mutual_information(im0, im1, bins=32, weights=w)
         ),
-        minimizer="Powell",
         max_iter=100,
         max_trial=10,
         min_trial=3,
@@ -379,7 +376,6 @@ class StudholmeAffineSolver(_AffineSolver):
         super().__init__(model_class=model_class, order=order)
         self._rng = np.random.default_rng(rng)
         self._cost_function = cost_function
-        self.minimizer_str = minimizer
         self.max_trial = max_trial
         self.min_trial = min_trial
         if options is None:
@@ -517,7 +513,7 @@ class StudholmeAffineSolver(_AffineSolver):
                     f,
                     x0=x0,
                     # jac=True,
-                    method=self.minimizer_str,
+                    method="Powell",
                     options=options,
                 )
 
