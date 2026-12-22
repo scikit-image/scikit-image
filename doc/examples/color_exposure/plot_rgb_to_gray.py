@@ -23,9 +23,9 @@ Most image files do not store intensity. They store *gamma-encoded* values:
 intensity raised to a power of about 1/2.2. Gamma encoding started with the
 cathode ray tube (CRT) display, and sRGB was designed to match it. The light
 output of a CRT is its input voltage raised to a power of about 2.5. Video
-cameras applied the inverse power to each signal, so the CRT itself decoded
-the signal. Video systems computed the gray signal from the encoded R′, G′,
-and B′ signals, because this was simple. That weighted sum is luma.
+cameras applied the inverse power to each of the red, green, and blue
+signals, so the CRT itself decoded the signals. We write the encoded signals
+as R′, G′, and B′. The prime symbol marks a gamma-encoded quantity.
 
 A modern display can decode any encoding. Gamma encoding remains in use
 because it makes efficient use of bits, and because existing files,
@@ -129,7 +129,7 @@ fig.tight_layout()
 #     Y = 0.2125 R + 0.7154 G + 0.0721 B
 #
 # *Luma* (Y′) applies the same weights to the gamma-encoded values R′, G′,
-# and B′. The prime symbol marks a gamma-encoded quantity::
+# and B′::
 #
 #     Y′ = 0.2125 R′ + 0.7154 G′ + 0.0721 B′
 #
