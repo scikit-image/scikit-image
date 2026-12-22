@@ -301,11 +301,7 @@ def test_generators(ndim, model):
 
 @pytest.mark.parametrize("solver", solvers)
 @pytest.mark.parametrize("model", models)
-def test_3d(data_3d, solver, model, request):
-    if solver == "ecc" and model == "euclidean":
-        request.applymarker(
-            pytest.mark.xfail(reason="ECC has no 3D Euclidean Jacobian.")
-        )
+def test_3d(data_3d, solver, model):
     if solver == "studholme" and model != "translation":
         pytest.xfail(
             "Studholme in 3D depends on the seed (euclidean: 3 of 4 seeds pass) "

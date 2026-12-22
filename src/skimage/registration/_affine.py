@@ -374,6 +374,21 @@ def _warp_weights(weights, matrix):
     return np.stack([ndi.affine_transform(w, matrix, order=1) for w in weights])
 
 
+def _channel_mean(image, weights):
+    """Weighted mean of each channel, broadcastable to the image."""
+    axes = tuple(range(1, image.ndim))
+    return (image * weights).sum(axes, keepdims=True) / weights.sum(axes, keepdims=True)
+
+
+def _correlation(ref, mov_warp, weights):
+    """Weighted correlation coefficient, with the means of each channel removed."""
+    ref_c = ref - _channel_mean(ref, weights)
+    mov_c = mov_warp - _channel_mean(mov_warp, weights)
+    return (ref_c * mov_c * weights).sum() / np.sqrt(
+        (ref_c * ref_c * weights).sum() * (mov_c * mov_c * weights).sum()
+    )
+
+
 class _AffineSolver(ABC):
     """
     Abstract base class for affine registration solvers.
@@ -857,42 +872,54 @@ class LucasKanadeAffineSolver(_AffineSolver):
         )
 
         for _ in range(self._max_iter):
-            # Warp each channel of the image
-            mov_warp = np.stack(
-                [ndi.affine_transform(plane, matrix) for plane in mov[0]]
-            )
-
-            # Warp each channel of the weights
-            mov_weights_warp = _warp_weights(mov[1], matrix)
-
-            # Update the weights
-            weights = ref[1] * mov_weights_warp
+            mov_warp, weights = self._warp(ref, mov, matrix)
 
             # Update G matrix of eq. (32)
             for i, j in combinations_with_replacement(range(len(elems)), 2):
                 g_mat[i, j] = g_mat[j, i] = (elems[i] * elems[j] * weights).sum()
 
-            # Compute the error (eq. (26))
-            error_image = ref[0] - mov_warp
-
-            # Compute b from eq. (33)
-            b = np.array([[(e * error_image * weights).sum()] for e in elems])
-
             try:
-                # Solve the system
-                r = np.linalg.solve(h_mat.T @ g_mat @ h_mat, h_mat.T @ b)
-
-                # update the matrix, composing with the exponential of the step
-                matrix = matrix @ expm(np.tensordot(r.ravel(), generators, 1))
-
-                if np.linalg.norm(r) < self._tol:
-                    break
-
+                r = self._step(ref, mov_warp, weights, elems, g_mat, h_mat)
             except np.linalg.LinAlgError:
                 warnings.warn("Failed to invert linear system (np.linalg.solve).")
                 break
 
+            new_matrix = self._update(
+                ref, mov, matrix, np.tensordot(r, generators, 1), mov_warp, weights
+            )
+            if new_matrix is None:
+                break
+            matrix = new_matrix
+
+            if np.linalg.norm(r) < self._tol:
+                break
+
         return AffineTransform(matrix)
+
+    def _warp(self, ref, mov, matrix):
+        """Warp each channel of the moving image, and the weights of the pair."""
+        mov_warp = np.stack(
+            [ndi.affine_transform(plane, matrix, order=self._order) for plane in mov[0]]
+        )
+        return mov_warp, ref[1] * _warp_weights(mov[1], matrix)
+
+    def _step(self, ref, mov_warp, weights, elems, g_mat, h_mat):
+        """Gauss-Newton step on the sum of squared differences."""
+        # Compute the error (eq. (26))
+        error_image = ref[0] - mov_warp
+
+        # Compute b from eq. (33)
+        b = np.array([[(e * error_image * weights).sum()] for e in elems])
+
+        # Solve the system
+        return np.linalg.solve(h_mat.T @ g_mat @ h_mat, h_mat.T @ b).ravel()
+
+    def _update(self, ref, mov, matrix, increment, mov_warp, weights):
+        """Compose the matrix with the exponential of the increment.
+
+        Returns ``None`` to stop the iterations.
+        """
+        return matrix @ expm(increment)
 
 
 class ECCNewAffineSolver(_AffineSolver):
@@ -1043,366 +1070,67 @@ class ECCNewAffineSolver(_AffineSolver):
         return AffineTransform(matrix)
 
 
-class ECCAffineSolver(_AffineSolver):
-    """Enhanced Correlation Coefficent affine solver.
+class ECCAffineSolver(LucasKanadeAffineSolver):
+    """Enhanced Correlation Coefficient affine solver.
 
-    Reference
-    ---------
+    The Lucas-Kanade solver maximizing the correlation coefficient [1], which
+    is invariant to brightness and contrast changes, with Lemma 1 and a
+    backtracking line search on the correlation.
+
+    References
+    ----------
     .. [1] G. D. Evangelidis and E. Z. Psarakis, "Parametric Image Alignment Using
            Enhanced Correlation Coefficient Maximization," in IEEE Transactions on
            Pattern Analysis and Machine Intelligence, vol. 30, no. 10, pp. 1858-1865,
            Oct. 2008, doi: 10.1109/TPAMI.2008.113.
     """
 
-    def __init__(self, model_class, order=3, max_iter=200, tol=1e-6):
-        """Initialize the solver.
+    def _step(self, ref, mov_warp, weights, elems, g_mat, h_mat):
+        """Step maximizing the linearized correlation coefficient.
 
-        Parameters
-        ----------
-        model_class : ski.transform.Transform
-            Sub class of ski.transform.Transform
-        order : int
-            Order of the spline interpolation.
-        max_iter : int
-            Maximum number of iterations.
-        tol : float
-            Tolerance of the norm of the update vector.
+        Eq. (19) of [1] with the roles of the reference and the warped image
+        exchanged (§3.3), since the Jacobian is that of the reference:
+        ``r = H^-1 (u_r - s u_w)``, where ``H``, ``u_r`` and ``u_w`` are the
+        weighted products of the zero-mean Jacobian with itself and with the
+        zero-mean reference and warped images, and ``s`` the contrast factor
+        of eq. (19), or of Lemma 1 (eqs. (20-21)) when its denominator is not
+        positive. Plain Lucas-Kanade is ``s = 1`` without the means.
         """
-        super().__init__(model_class=model_class, order=order)
-        self._max_iter = max_iter
-        self._tol = tol
-
-    def _compute_jacobian(
-        self,
-        grad,
-        xy_grid,
-        warp_matrix,
-    ):
-        """Compute the Jacobian of the warp wrt the parameters.
-
-        TODO remove refrences to x,y,z?
-
-        Parameters
-        ----------
-        grad : ndarray
-            Gradient of the image to be warped.
-        xy_grid : tuple of ndarray
-            Meshgrid of the coordinates.
-        warp_matrix : ndarray
-            Current warping matrix.
-
-        Returns
-        -------
-        jac : ndarray
-            Jacobian of the warp wrt the parameters.
-        """
-
-        if np.shape(grad)[0] == 2:
-            if self._model_class == TranslationTransform:
-                return grad
-            elif self._model_class == AffineTransform:
-                grad_iw_x, grad_iw_y = grad
-                x_grid, y_grid = xy_grid
-                return np.stack(
-                    [
-                        grad_iw_x * x_grid,
-                        grad_iw_y * x_grid,
-                        grad_iw_x * y_grid,
-                        grad_iw_y * y_grid,
-                        grad_iw_x,
-                        grad_iw_y,
-                    ]
-                )
-            elif self._model_class == EuclideanTransform:
-                grad_iw_x, grad_iw_y = grad
-                x_grid, y_grid = xy_grid
-
-                h0 = warp_matrix[0, 0]
-                h1 = warp_matrix[0, 1]
-
-                hat_x = -(x_grid * h1) - (y_grid * h0)
-                hat_y = (x_grid * h0) - (y_grid * h1)
-
-                return np.stack(
-                    [grad_iw_x * hat_x + grad_iw_y * hat_y, grad_iw_x, grad_iw_y]
-                )
+        axes = tuple(range(1, mov_warp.ndim))
+        means = np.array([_channel_mean(e, weights).ravel() for e in elems])
+        hessian = h_mat.T @ (g_mat - (means * weights.sum(axes)) @ means.T) @ h_mat
+        ref_c = ref[0] - _channel_mean(ref[0], weights)
+        mov_c = mov_warp - _channel_mean(mov_warp, weights)
+        u_r = h_mat.T @ np.array([(e * ref_c * weights).sum() for e in elems])
+        u_w = h_mat.T @ np.array([(e * mov_c * weights).sum() for e in elems])
+        h_r, h_w = np.linalg.solve(hessian, np.stack([u_r, u_w], axis=1)).T
+        ref_norm2 = (ref_c * ref_c * weights).sum()
+        product = (ref_c * mov_c * weights).sum()
+        den = product - u_w @ h_r
+        if den > 0:
+            scale = (ref_norm2 - u_r @ h_r) / den
         else:
-            if self._model_class == TranslationTransform:
-                return grad
-            elif self._model_class == AffineTransform:
-                grad_iw_x, grad_iw_y, grad_iw_z = grad
-                x_grid, y_grid, z_grid = xy_grid
+            scale = max(np.sqrt((u_r @ h_r) / (u_w @ h_w)), -den / (u_w @ h_w))
+        return h_r - scale * h_w
 
-                return np.stack(
-                    [
-                        grad_iw_x * x_grid,
-                        grad_iw_y * x_grid,
-                        grad_iw_z * x_grid,
-                        grad_iw_x * y_grid,
-                        grad_iw_y * y_grid,
-                        grad_iw_z * y_grid,
-                        grad_iw_x * z_grid,
-                        grad_iw_y * z_grid,
-                        grad_iw_z * z_grid,
-                        grad_iw_x,
-                        grad_iw_y,
-                        grad_iw_z,
-                    ]
-                )
+    def _update(self, ref, mov, matrix, increment, mov_warp, weights):
+        """Backtracking: halve the step until the correlation increases.
 
-    def _update_warping_matrix(self, map_matrix, update):
+        A trial must keep at least half of the current overlap: the correlation
+        of a few pixels is meaningless. Returns ``None`` when no step does.
         """
-        Update the warping matrix with the update vector.
-
-        TODO use parameter_vector_to_matrix instead?
-
-        Parameters
-        ----------
-        map_matrix : ndarray
-            Current warping matrix.
-        update : ndarray
-            Update vector.
-        motion_type : {'affine', 'euclidean', 'translation'}
-            Motion model 'affine', 'euclidean' or 'translation'.
-
-        Returns
-        -------
-        map_matrix : ndarray
-            Updated warping matrix.
-        """
-
-        if np.shape(map_matrix)[0] == 3:
-            if self._model_class == TranslationTransform:
-                map_matrix[0, 2] += update[0]
-                map_matrix[1, 2] += update[1]
-            elif self._model_class == AffineTransform:
-                map_matrix[0, 0] += update[0]
-                map_matrix[1, 0] += update[1]
-                map_matrix[0, 1] += update[2]
-                map_matrix[1, 1] += update[3]
-                map_matrix[0, 2] += update[4]
-                map_matrix[1, 2] += update[5]
-            elif self._model_class == EuclideanTransform:
-                new_theta = update[0]
-                new_theta += np.arcsin(map_matrix[1, 0])
-
-                map_matrix[0, 2] += update[1]
-                map_matrix[1, 2] += update[2]
-                map_matrix[0, 0] = np.cos(new_theta)
-                map_matrix[1, 1] = map_matrix[0, 0]
-                map_matrix[1, 0] = np.sin(new_theta)
-                map_matrix[0, 1] = -map_matrix[1, 0]
-        else:
-            if self._model_class == TranslationTransform:
-                map_matrix[0, 3] += update[0]
-                map_matrix[1, 3] += update[1]
-                map_matrix[2, 3] += update[2]
-            elif self._model_class == AffineTransform:
-                map_matrix[0, 0] += update[0]
-                map_matrix[1, 0] += update[1]
-                map_matrix[2, 0] += update[2]
-                map_matrix[0, 1] += update[3]
-                map_matrix[1, 1] += update[4]
-                map_matrix[2, 1] += update[5]
-                map_matrix[0, 2] += update[6]
-                map_matrix[1, 2] += update[7]
-                map_matrix[2, 2] += update[8]
-                map_matrix[0, 3] += update[9]
-                map_matrix[1, 3] += update[10]
-                map_matrix[2, 3] += update[11]
-        return map_matrix
-
-    def _project_onto_jacobian(self, jac, mat):
-        """
-        In the orignal code the matrix is stored as a 2D [K*H,W] array, and the code is looping through K, splitting the matrix into K submatrices.Then the sub-matrix and the `mat` of size HxW are flattened into vectors.
-        From there, a dot product is applied to the vectors.
-        This is equivalent to multiplying the two matrices together element-by-element, then summing the result.
-        Here we have it stored as a 3d array [K,H,W] `jac`, so we take advantage of broadcasting to not need to loop through K.
-        """
-        axis_summation = tuple(np.arange(1, len(np.shape(jac))))
-        return np.sum(
-            np.multiply(jac, mat), axis=axis_summation
-        )  # axis=(1, 2)) if 2D, axis=(1, 2, 3)) if 3D
-
-    def _compute_hessian(self, jac):
-        """
-        the line below is equivalent to:
-        hessian = np.empty((np.shape(jac)[0], np.shape(jac)[0]))
-        for i in range(np.shape(jac)[0]):
-            hessian[i,:] = np.sum(np.multiply(jac[i,:,:], jac), axis=(1,2))
-            for j in range(i+1, np.shape(jac)[0]):
-                hessian[i,j] = np.sum(np.multiply(jac[i,:,:], jac[j,:,:]))
-                hessian[j,i] = hessian[i,j]
-        """
-        axis_summation = tuple(np.arange(1, len(np.shape(jac))))
-        hessian = np.tensordot(
-            jac, jac, axes=((axis_summation, axis_summation))
-        )  # axes=([1, 2], [1, 2])) if 2D
-        # axes=([1, 2, 3], [1, 2, 3]) if 3D
-        return hessian
-
-    def estimate_affine(
-        self,
-        reference_image,
-        moving_image,
-        *,
-        channel_axis,
-        matrix,
-    ):
-        """
-        Estimate affine motion between two images using the Enhanced Correlation Coefficient
-
-        Parameters
-        ----------
-        reference_image : ndarray
-            The first image of the sequence.
-        moving_image : ndarray
-            The second image of the sequence.
-        weights : ndarray
-            Weights as an array with the same shape as reference_image.
-        channel_axis : int
-            Index of the channel axis.
-        matrix : ndarray
-            Initial homogeneous transformation matrix.
-        model : {'affine', 'euclidean', 'translation'}
-            Motion model 'affine', 'translation' or (2D only) 'euclidean'.
-        max_iter : int
-            Maximum number of inner iterations.
-        tol : float
-            Tolerance of the norm of the update vector.
-
-        Returns
-        -------
-        matrix : ndarray
-            The estimated homogeneous transformation matrix.
-
-        Raises
-        ------
-        ValueError
-            For numerical errors.
-
-        Reference
-        ---------
-        .. [1] G. D. Evangelidis and E. Z. Psarakis, "Parametric Image Alignment Using
-            Enhanced Correlation Coefficient Maximization," in IEEE Transactions on
-            Pattern Analysis and Machine Intelligence, vol. 30, no. 10, pp. 1858-1865,
-            Oct. 2008, doi: 10.1109/TPAMI.2008.113.
-
-        TODO: Use weights and channels?
-        """
-
-        ref, mov = [
-            _shuffle_axes_and_unpack_weights_if_necessary(image, channel_axis)
-            for image in [reference_image, moving_image]
-        ]
-
-        # The solver does not take into account multiple channels for now
-        # Using the luminance (max across channels)
-        reference_gray = np.max(ref[0], 0)
-        moving_gray = np.max(mov[0], 0)
-
-        if matrix is None:
-            if len(reference_gray.shape) == 2:
-                matrix = np.eye(3)
-            else:
-                matrix = np.eye(4)
-
-        mesh = np.meshgrid(
-            *[np.arange(x, dtype=np.float32) for x in reference_gray.shape],
-            indexing="ij",
-        )
-
-        grad = np.gradient(moving_gray)
-        rho = -1
-        last_rho = -self._tol
-
-        for _ in range(self._max_iter):
-            if np.abs(rho - last_rho) < self._tol:
-                break
-
-            ir_meancorr, iw_warped_meancorr, valid = self._center_on_overlap(
-                reference_gray, moving_gray, matrix
-            )
-            ir_norm = np.linalg.norm(ir_meancorr)
-            iw_norm = np.linalg.norm(iw_warped_meancorr)
-
-            grad_iw_warped = np.array(
-                [ndi.affine_transform(g, matrix, order=self._order) for g in grad]
-            )
-
-            jacobian = self._compute_jacobian(grad_iw_warped, mesh, matrix) * valid
-
-            hessian = self._compute_hessian(jacobian)
-            try:
-                hessian_inv = np.linalg.inv(hessian)
-            except np.linalg.LinAlgError:
-                warnings.warn("Failed to invert linear system (np.linalg.solve).")
-                break
-
-            correlation = np.vdot(ir_meancorr, iw_warped_meancorr)
-            last_rho = rho
-            rho = correlation / (ir_norm * iw_norm)
-
-            if np.isnan(rho):
-                raise ValueError("NaN encoutered.")
-
-            iw_projection = self._project_onto_jacobian(jacobian, iw_warped_meancorr)
-            ir_projection = self._project_onto_jacobian(jacobian, ir_meancorr)
-
-            iw_hessian_projection = np.matmul(hessian_inv, iw_projection)
-
-            num = (iw_norm**2) - np.dot(iw_projection, iw_hessian_projection)
-            den = correlation - np.dot(ir_projection, iw_hessian_projection)
-            if den > 0:
-                _lambda = num / den
-            else:
-                # Lemma 1 (eqs. 20-21): the smallest lambda that increases the
-                # linearized correlation and keeps it non-negative
-                ir_hessian_projection = np.matmul(hessian_inv, ir_projection)
-                ir_p_ir = np.dot(ir_projection, ir_hessian_projection)
-                lambda1 = np.sqrt(
-                    np.dot(iw_projection, iw_hessian_projection) / ir_p_ir
-                )
-                lambda2 = (
-                    np.dot(ir_projection, iw_hessian_projection) - correlation
-                ) / ir_p_ir
-                _lambda = max(lambda1, lambda2)
-
-            error = _lambda * ir_meancorr - iw_warped_meancorr
-            error_projection = self._project_onto_jacobian(jacobian, error)
-            delta_p = np.matmul(hessian_inv, error_projection)
-
-            # Backtracking: halve the step until the correlation increases
-            step = 1.0
-            while step > 1e-3:
-                trial = self._update_warping_matrix(matrix.copy(), step * delta_p)
-                ir_trial, iw_trial, _ = self._center_on_overlap(
-                    reference_gray, moving_gray, trial
-                )
-                if np.vdot(ir_trial, iw_trial) > rho * np.linalg.norm(
-                    ir_trial
-                ) * np.linalg.norm(iw_trial):
-                    break
-                step /= 2
-            else:
-                break
-            matrix = trial
-
-        return AffineTransform(matrix)
-
-    def _center_on_overlap(self, reference, moving, matrix):
-        """Zero-mean reference and warped moving image on their overlap.
-
-        Returns the two images, set to zero outside the pixels warped from inside
-        the moving image, and the mask of those pixels.
-        """
-        warped = ndi.affine_transform(moving, matrix, order=self._order)
-        valid = ndi.affine_transform(np.ones_like(moving), matrix, order=1) > 0.999
-        if not valid.any():
-            return np.zeros_like(reference), np.zeros_like(warped), valid
-        reference = np.where(valid, reference - reference[valid].mean(), 0)
-        warped = np.where(valid, warped - warped[valid].mean(), 0)
-        return reference, warped, valid
+        correlation = _correlation(ref[0], mov_warp, weights)
+        step = 1.0
+        while step > 1e-3:
+            trial = matrix @ expm(step * increment)
+            trial_warp, trial_weights = self._warp(ref, mov, trial)
+            if (
+                trial_weights.sum() > weights.sum() / 2
+                and _correlation(ref[0], trial_warp, trial_weights) > correlation
+            ):
+                return trial
+            step /= 2
+        return None
 
 
 class GaussianPyramid:
