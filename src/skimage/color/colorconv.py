@@ -9,6 +9,10 @@ evenly in perceived lightness. Functions that need linear values, such as
 `rgb2xyz`, first decode the values: they apply the inverse function. For
 good FAQs on color and gamma see [2]_ and [5]_.
 
+Functions in this module assume that RGB input is sRGB. They do not read or
+apply embedded color profiles. For an image in a different color space, such
+as Display P3 or Adobe RGB, convert it to sRGB first.
+
 Luminance (Y) is the CIE measure of light intensity, weighted by the spectral
 sensitivity of the eye. It is a weighted sum of linear R, G, and B values.
 Luma (Y′) is a weighted sum of gamma-encoded R′, G′, and B′ values. Luma is

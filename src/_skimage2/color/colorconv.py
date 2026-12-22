@@ -8,6 +8,10 @@ evenly in perceived lightness. Functions that need linear values, such as
 `rgb2xyz`, first decode the values: they apply the inverse function. For
 good FAQs on color and gamma see [2]_ and [5]_.
 
+Functions in this module assume that RGB input is sRGB. They do not read or
+apply embedded color profiles. For an image in a different color space, such
+as Display P3 or Adobe RGB, convert it to sRGB first.
+
 Luminance (Y) is the CIE measure of light intensity, weighted by the spectral
 sensitivity of the eye. It is a weighted sum of linear R, G, and B values.
 Luma (Y′) is a weighted sum of gamma-encoded R′, G′, and B′ values. Luma is
@@ -843,6 +847,9 @@ def rgb2xyz(rgb, *, channel_axis=-1):
     The CIE XYZ color space is derived from the CIE RGB color space. Note
     however that this function converts from sRGB.
 
+    The input must be gamma-encoded sRGB. For linear input, the result is
+    wrong.
+
     References
     ----------
     .. [1] https://en.wikipedia.org/wiki/CIE_1931_color_space
@@ -974,6 +981,10 @@ def rgb2gray(rgb, *, channel_axis=-1):
     [1]_::
 
         Y′ = 0.2125 R′ + 0.7154 G′ + 0.0721 B′
+
+    The weights assume sRGB (Rec. 709) primaries. The function does not use
+    the transfer function, so the input can be gamma-encoded or linear: for
+    linear input, the result is luminance.
 
     Most images, including sRGB images, are gamma-encoded: their values are
     not proportional to light intensity, but approximately to intensity
