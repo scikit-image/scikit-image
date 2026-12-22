@@ -20,29 +20,24 @@ emits or receives. Intensity values are *linear*: twice the value means twice
 the light.
 
 Most image files do not store intensity. They store *gamma-encoded* values:
-intensity raised to a power of approximately 1/2.2. This convention has two
-causes [1]_.
+intensity raised to a power of about 1/2.2. The reason is human vision.
+Vision responds to ratios of intensity: it detects a difference between two
+intensities when their ratio is more than 1.01 [1]_. Gamma encoding spaces
+the values almost evenly in perceived lightness, so each step between codes
+is equally visible.
 
-The first cause is the cathode ray tube (CRT) display. A CRT does not produce
-light in proportion to its input voltage. Its light output is approximately
-the voltage raised to the power 2.5. The exponent of this power function is
-called *gamma*. To show an image correctly on a CRT, video cameras applied the
-inverse power to each signal. This step is *gamma correction*.
+This spacing makes efficient use of bits. Consider a contrast range of
+100:1, with intensities from 1 to 100. Near black, the intensities 1.00 and
+1.01 must have different codes. With linear coding, the step of 0.01 must
+stay the same up to white. This needs about 9900 codes, or 14 bits. With
+gamma encoding, each step is 1% larger than the step before it. This needs
+only about 460 codes, or 9 bits [1]_.
 
-The second cause is human vision, and it is the reason that gamma encoding is
-still in use. The eye does not respond linearly to intensity. Perceived
-lightness is approximately the cube root of intensity: a surface that
-reflects 18% of the light of white looks approximately half as bright as
-white. By coincidence, this response is approximately the inverse of the CRT
-response. Thus gamma-encoded values are spaced approximately evenly in
-perceived lightness.
-
-This spacing makes efficient use of bits. Vision detects a change of
-approximately 1% in intensity. With linear coding, smooth shading from black
-to white needs approximately 14 bits per channel. With gamma encoding, 8 bits
-are sufficient. If you store linear values in 8 bits, the dark tones show
-visible steps, and the bright tones use more levels than the eye can
-distinguish.
+Gamma encoding started with the cathode ray tube (CRT) display. The light
+output of a CRT is its input voltage raised to a power of about 2.5. Video
+cameras applied the inverse power to each signal, so the CRT itself decoded
+the signal. Video systems computed the gray signal from the encoded R′, G′,
+and B′ signals, because this was simple. That weighted sum is luma.
 
 To *decode* gamma-encoded values is to apply the inverse function, which
 gives linear values again. Physical calculations, such as the simulation of
@@ -171,6 +166,22 @@ fig.tight_layout()
 plt.show()
 
 ######################################################################
+# Which one to use
+# ================
+#
+# For most image analysis, such as thresholding, segmentation, and edge or
+# feature detection, luma is a good choice. Equal steps in luma are almost
+# equally visible at all gray levels.
+#
+# Use linear values, such as luminance, when the calculation models physical
+# light. Examples are the measurement of intensity, and the blurring,
+# resizing, blending, and deconvolution of images. Light adds linearly, but
+# gamma-encoded values do not. For example, blur a sharp edge between black
+# and white. In sRGB values, the midpoint of the edge is 0.5, which is an
+# intensity of only 0.21. The midpoint of a real out-of-focus edge has an
+# intensity of 0.5, which is about 0.74 in sRGB. Thus, blur in sRGB values
+# makes the edge too dark.
+#
 # References
 # ==========
 #
