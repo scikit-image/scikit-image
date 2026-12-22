@@ -27,14 +27,21 @@ def _unit_matrix(ndim, i, j):
 
 
 class AffineTransform:
-    """Affine transform"""
+    """Affine transform.
+
+    Parameters
+    ----------
+    matrix : ndarray of shape (ndim + 1, ndim + 1)
+        Homogeneous matrix, mapping output to input coordinates as in
+        :func:`scipy.ndimage.affine_transform`.
+    """
 
     def __init__(self, matrix):
         self.params = matrix
 
     @staticmethod
     def generators(ndim):
-        """Generators of the transforms, as homogeneous matrices.
+        """Return the generators of the transforms, as homogeneous matrices.
 
         The translations along each axis, then one generator per entry of the
         linear part, row by row. A small transform is
@@ -48,6 +55,7 @@ class AffineTransform:
         Returns
         -------
         generators : ndarray of shape (ndim * (ndim + 1), ndim + 1, ndim + 1)
+            One generator per degree of freedom.
         """
         entries = [(i, ndim) for i in range(ndim)] + list(
             product(range(ndim), repeat=2)
@@ -82,11 +90,18 @@ class AffineTransform:
 
 
 class EuclideanTransform(AffineTransform):
-    """Euclidean transform"""
+    """Euclidean transform.
+
+    Parameters
+    ----------
+    matrix : ndarray of shape (ndim + 1, ndim + 1)
+        Homogeneous matrix, mapping output to input coordinates as in
+        :func:`scipy.ndimage.affine_transform`.
+    """
 
     @staticmethod
     def generators(ndim):
-        """Generators of the transforms, as homogeneous matrices.
+        """Return the generators of the transforms, as homogeneous matrices.
 
         The translations along each axis, then one rotation per plane (i, j),
         i < j, turning axis i towards axis j.
@@ -99,6 +114,7 @@ class EuclideanTransform(AffineTransform):
         Returns
         -------
         generators : ndarray of shape (ndim * (ndim + 1) // 2, ndim + 1, ndim + 1)
+            One generator per degree of freedom.
         """
         translations = [_unit_matrix(ndim, i, ndim) for i in range(ndim)]
         rotations = [
@@ -109,11 +125,18 @@ class EuclideanTransform(AffineTransform):
 
 
 class TranslationTransform(AffineTransform):
-    """Translation transform"""
+    """Translation transform.
+
+    Parameters
+    ----------
+    matrix : ndarray of shape (ndim + 1, ndim + 1)
+        Homogeneous matrix, mapping output to input coordinates as in
+        :func:`scipy.ndimage.affine_transform`.
+    """
 
     @staticmethod
     def generators(ndim):
-        """Generators of the transforms, as homogeneous matrices.
+        """Return the generators of the transforms, as homogeneous matrices.
 
         The translations along each axis.
 
@@ -125,6 +148,7 @@ class TranslationTransform(AffineTransform):
         Returns
         -------
         generators : ndarray of shape (ndim, ndim + 1, ndim + 1)
+            One generator per degree of freedom.
         """
         return np.array([_unit_matrix(ndim, i, ndim) for i in range(ndim)])
 
@@ -262,10 +286,10 @@ class _AffineSolver(ABC):
 
         Parameters
         ----------
-        reference : ndarray of shape (P, M, N) or tuple[ndarray of shape (P, M, N), ndarray of shape (P, M, N)]
+        reference_image : ndarray of shape (P, M, N) or tuple[ndarray of shape (P, M, N), ndarray of shape (P, M, N)]
             Reference image and weights.
-        moving : ndarray of shape (P, M, N) or tuple[ndarray of shape (P, M, N), ndarray of shape (P, M, N)]
-            Moving image and weights
+        moving_image : ndarray of shape (P, M, N) or tuple[ndarray of shape (P, M, N), ndarray of shape (P, M, N)]
+            Moving image and weights.
         channel_axis : int
             Index of the channel axis
         matrix : ski.transform.Transform or ndarray
@@ -287,8 +311,7 @@ class StudholmeAffineSolver(_AffineSolver):
     References
     ----------
     .. [1] C. Studholme, D. L. G. Hill, and D. J. Hawkes, 'An overlap invariant entropy measure of 3D medical
-           image alignment', Pattern Recognition, vol. 32, no. 1, pp. 71-86, Jan. 1999,
-
+           image alignment', Pattern Recognition, vol. 32, no. 1, pp. 71-86, Jan. 1999.
     """
 
     def __init__(
@@ -306,14 +329,15 @@ class StudholmeAffineSolver(_AffineSolver):
         rng=None,
     ):
         """
-        Initialize the solver
+        Initialize the solver.
 
         Parameters
         ----------
-        model : ski.transform.Transform
-            Subclass of ski.transform.Transform.
+        model_class : type
+            Transform class: `AffineTransform`, `EuclideanTransform` or
+            `TranslationTransform`.
         order : int
-            Order of the sline interpolation.
+            Order of the spline interpolation.
         cost_function : Callable
             Cost function to minimize.
         minimizer : str
@@ -325,7 +349,7 @@ class StudholmeAffineSolver(_AffineSolver):
         min_trial : int
             Minimum number of trials with random directions.
         options : dict
-            Dictionnary of options passed to :func:`scipy.minimize`.
+            Dictionary of options passed to :func:`scipy.minimize`.
         rng : {numpy.random.Generator, int}, optional
             Pseudo-random number generator for the random search directions.
             By default, a PCG64 generator is used (see :func:`numpy.random.default_rng`).
@@ -352,12 +376,12 @@ class StudholmeAffineSolver(_AffineSolver):
 
         Parameters
         ----------
+        parameters : ndarray
+            Vector of parameters, one per generator.
         reference_image : tuple of ndarray
             The reference image and weights as a tuple.
         moving_image : tuple of ndarray
             The moving image and weights to register.
-        parameters : ndarray
-            Vector of parameters, one per generator.
         matrix : ndarray of shape (ndim + 1, ndim + 1)
             Homogeneous matrix composed with the increment.
         generators : ndarray of shape (K, ndim + 1, ndim + 1)
@@ -400,9 +424,9 @@ class StudholmeAffineSolver(_AffineSolver):
 
         Parameters
         ----------
-        reference : ndarray of shape (P, M, N) or tuple[ndarray of shape (P, M, N), ndarray of shape (P, M, N)]
+        reference_image : ndarray of shape (P, M, N) or tuple[ndarray of shape (P, M, N), ndarray of shape (P, M, N)]
             Reference image and weights.
-        moving : ndarray of shape (P, M, N) or tuple[ndarray of shape (P, M, N), ndarray of shape (P, M, N)]
+        moving_image : ndarray of shape (P, M, N) or tuple[ndarray of shape (P, M, N), ndarray of shape (P, M, N)]
             Moving image and weights.
         channel_axis : int
             Index of the channel axis.
@@ -475,7 +499,7 @@ class StudholmeAffineSolver(_AffineSolver):
             except (ValueError, np.linalg.LinAlgError, RuntimeWarning):
                 x = parameters
 
-            x0 = x  # np.random.normal(x, 0.001)
+            x0 = x
 
         matrix = AffineTransform(matrix @ expm(np.tensordot(x, generators, 1)))
         return matrix
@@ -487,14 +511,13 @@ class LucasKanadeAffineSolver(_AffineSolver):
     This implementation follows [1]. It is a compositional version of the
     Lucas-Kanade approach [2].
 
-    Reference
-    ---------
+    References
+    ----------
     .. [1] J.-Y. Bouguet, 'Pyramidal Implementation of the Affine Lucas Kanade Feature Tracker', 1999
            http://robots.stanford.edu/cs223b04/algo_affine_tracking.pdf
-       [2] S. Baker and I. Matthews, 'Lucas-Kanade 20 Years On: A Unifying Framework',
+    .. [2] S. Baker and I. Matthews, 'Lucas-Kanade 20 Years On: A Unifying Framework',
            International Journal of Computer Vision, vol. 56, no. 3, pp. 221-55, Feb. 2004,
            doi: 10.1023/B:VISI.0000011205.11775.fd.
-
     """
 
     def __init__(self, model_class, order=3, max_iter=200, tol=1e-6):
@@ -502,8 +525,9 @@ class LucasKanadeAffineSolver(_AffineSolver):
 
         Parameters
         ----------
-        model_class : ski.transform.Transform
-            Sub class of ski.transform.Transform
+        model_class : type
+            Transform class: `AffineTransform`, `EuclideanTransform` or
+            `TranslationTransform`.
         order : int
             Order of the spline interpolation.
         max_iter : int
@@ -522,14 +546,19 @@ class LucasKanadeAffineSolver(_AffineSolver):
 
         Parameters
         ----------
-        reference : ndarray of shape (P, M, N) or tuple[ndarray of shape (P, M, N), ndarray of shape (P, M, N)]
+        reference_image : ndarray of shape (P, M, N) or tuple[ndarray of shape (P, M, N), ndarray of shape (P, M, N)]
             Reference image and weights.
-        moving : ndarray of shape (P, M, N) or tuple[ndarray of shape (P, M, N), ndarray of shape (P, M, N)]
+        moving_image : ndarray of shape (P, M, N) or tuple[ndarray of shape (P, M, N), ndarray of shape (P, M, N)]
             Moving image and weights.
         channel_axis : int
             Index of the channel axis.
         matrix : ski.transform.Transform or ndarray
             Initial homogeneous transformation matrix.
+
+        Returns
+        -------
+        tfm : AffineTransform
+            The estimated transform.
         """
         ref, mov = [
             _shuffle_axes_and_unpack_weights_if_necessary(image, channel_axis)
@@ -556,7 +585,8 @@ class LucasKanadeAffineSolver(_AffineSolver):
             np.gradient(ref[0].astype(np.float32), axis=k) for k in range(1, ndim + 1)
         ]
 
-        # Vector of gradients eg: [Iy Ix yIy xIy yIy yIx] (see eq. (27))
+        # Steepest-descent images (eq. (27)), with I_r, I_c the derivatives along
+        # rows and columns: [I_r, I_c, r I_r, c I_r, r I_c, c I_c] in 2D
         elems = [*grad, *[x * dx for dx, x in product(grad, grid)]]
 
         # Initialize G matrix of eq. (32)
@@ -688,10 +718,10 @@ class ECCAffineSolver(LucasKanadeAffineSolver):
 
 
 class GaussianPyramid:
-    """Gaussian pyramid"""
+    """Gaussian pyramid."""
 
     def __init__(self, downscale=2.0, min_size=32):
-        """Initialize the Gaussian pyramid
+        """Initialize the Gaussian pyramid.
 
         Parameters
         ----------
@@ -705,7 +735,7 @@ class GaussianPyramid:
 
     def max_layers(self, shape):
         """
-        Compute the maximum of layers given the shape of the image
+        Compute the maximum number of layers for an image shape.
 
         Parameters
         ----------
@@ -726,7 +756,7 @@ class GaussianPyramid:
 
     def first_scale(self, shape):
         """
-        Return the smallest scale factor
+        Return the smallest scale factor.
 
         Parameters
         ----------
@@ -747,7 +777,7 @@ class GaussianPyramid:
         Parameters
         ----------
         image : ndarray or tuple[ndarray]
-            Original image or tuple with image and weights
+            Original image or tuple with image and weights.
         channel_axis : int
             Index of the axes corresponding to the channel.
 
@@ -760,7 +790,7 @@ class GaussianPyramid:
 
         Notes
         -----
-        If the inpt image is a ndarray, weights will be initialized to ones.
+        If the input image is a ndarray, weights will be initialized to ones.
         """
 
         image = _shuffle_axes_and_unpack_weights_if_necessary(image, channel_axis)
@@ -796,7 +826,7 @@ class _NullPyramid:
 
     def max_layers(self, shape):
         """
-        Compute the maximum of layers given the shape of the image
+        Compute the maximum number of layers for an image shape.
 
         Parameters
         ----------
@@ -830,7 +860,7 @@ class _NullPyramid:
         Parameters
         ----------
         image : ndarray or tuple[ndarray]
-            Original image or tuple with image and weights
+            Original image or tuple with image and weights.
         channel_axis : int
             Index of the axes corresponding to the channel.
 
@@ -843,7 +873,7 @@ class _NullPyramid:
 
         Notes
         -----
-        If the inpt image is a ndarray, weights will be initialized to ones.
+        If the input image is a ndarray, weights will be initialized to ones.
         """
         image = _shuffle_axes_and_unpack_weights_if_necessary(image, channel_axis)
         return ([image[0]], [image[1]])
@@ -944,22 +974,24 @@ def estimate_affine(
         The reference image or reference image and weight tuple.
     moving_image : ndarray of shape (C, P, M, N) or tuple[ndarray of shape (C, P, M, N), ndarray of shape (C, P, M, N)]
         The moving image to register or moving image and weight tuple.
-    transform_type: AffineTransformType | str
-        The type of affine transform as an enum or a string "affine", "euclidean" or "translation"
-    solver_config: AffineSolverConfig | str
-        The configuration of the solver or its name as a string "studholme", "lucas-kanade", "ecc"
-    pyramid : Pyramid or None
-        A pyramid generator. If ``None``, no pyramid is used. By default, a Gaussian pyramid with 2 levels and a sigma of 32 is used.
+    channel_axis : int or None, optional
+        Index of the channel axis, or ``None`` if the images have no channel axis.
+    transform_type : AffineTransformType or str, optional
+        The type of affine transform as an enum or a string "affine", "euclidean" or "translation".
+    solver_config : AffineSolverConfig or str, optional
+        The configuration of the solver or its name as a string "studholme", "lucas-kanade" or "ecc".
+    pyramid : GaussianPyramid or None, optional
+        A pyramid generator. If ``None``, no pyramid is used. By default, a Gaussian pyramid downscaling by 2 down to a size of 32 pixels is used.
     matrix : ndarray or ski.transform.Transform
         The initial transform.
 
     Returns
     -------
     transform : ski.transform.AffineTransform
-        The estimated affine transform
+        The estimated affine transform.
 
-    Note
-    ----
+    Notes
+    -----
     The affine transform matrix is compatible with the convention of :func:`scipy.ndimage.affine_transform`
     and uses for example the row, columns order in 2D.
     """
