@@ -442,7 +442,10 @@ class StudholmeAffineSolver(_AffineSolver):
         # Transform each channel of the image and weights
         moving_image_warp = [
             np.stack(
-                [ndi.affine_transform(plane, matrix) for plane in moving_image[0]]
+                [
+                    ndi.affine_transform(plane, matrix, order=self._order)
+                    for plane in moving_image[0]
+                ]
             ),
             _warp_weights(moving_image[1], matrix),
         ]

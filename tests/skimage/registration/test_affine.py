@@ -160,6 +160,19 @@ def test_initial_matrix_through_pyramid(data_2d_grayscale):
     np.testing.assert_allclose(tfm.params, matrix)
 
 
+def test_studholme_cost_uses_order():
+    image = np.random.default_rng(0).random((1, 16, 16))
+    pair = (image, np.ones_like(image))
+    generators = ski.registration.TranslationMotion.generators(2)
+    costs = [
+        ski.registration.StudholmeAffineSolver(
+            ski.registration.TranslationMotion, order=order
+        ).cost(np.array([0.5, 0.5]), pair, pair, np.eye(3), generators)
+        for order in (0, 3)
+    ]
+    assert costs[0] != costs[1]
+
+
 def test_no_pyramid():
     from skimage.registration._affine import _NullPyramid
 
