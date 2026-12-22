@@ -1331,17 +1331,10 @@ class ECCAffineSolver(_AffineSolver):
             if np.abs(rho - last_rho) < self._tol:
                 break
 
-            iw_warped = ndi.affine_transform(moving_gray, matrix, order=self._order)
-
-            # Restrict the correlation to the pixels warped from inside the moving image
-            valid = (
-                ndi.affine_transform(np.ones_like(moving_gray), matrix, order=1) > 0.999
-            )
-            ir_meancorr = np.where(
-                valid, reference_gray - reference_gray[valid].mean(), 0
+            ir_meancorr, iw_warped_meancorr, valid = self._center_on_overlap(
+                reference_gray, moving_gray, matrix
             )
             ir_norm = np.linalg.norm(ir_meancorr)
-            iw_warped_meancorr = np.where(valid, iw_warped - iw_warped[valid].mean(), 0)
             iw_norm = np.linalg.norm(iw_warped_meancorr)
 
             grad_iw_warped = np.array(
@@ -1371,25 +1364,56 @@ class ECCAffineSolver(_AffineSolver):
 
             num = (iw_norm**2) - np.dot(iw_projection, iw_hessian_projection)
             den = correlation - np.dot(ir_projection, iw_hessian_projection)
-            if den <= 0:
-                warnings.warn(
-                    (
-                        "The algorithm stopped before its convergence. The "
-                        "correlation is going to be minimized. Images may "
-                        "be uncorrelated or non-overlapped."
-                    ),
-                    RuntimeWarning,
+            if den > 0:
+                _lambda = num / den
+            else:
+                # Lemma 1 (eqs. 20-21): the smallest lambda that increases the
+                # linearized correlation and keeps it non-negative
+                ir_hessian_projection = np.matmul(hessian_inv, ir_projection)
+                ir_p_ir = np.dot(ir_projection, ir_hessian_projection)
+                lambda1 = np.sqrt(
+                    np.dot(iw_projection, iw_hessian_projection) / ir_p_ir
                 )
-                break
-
-            _lambda = num / den
+                lambda2 = (
+                    np.dot(ir_projection, iw_hessian_projection) - correlation
+                ) / ir_p_ir
+                _lambda = max(lambda1, lambda2)
 
             error = _lambda * ir_meancorr - iw_warped_meancorr
             error_projection = self._project_onto_jacobian(jacobian, error)
             delta_p = np.matmul(hessian_inv, error_projection)
-            matrix = self._update_warping_matrix(matrix, delta_p)
+
+            # Backtracking: halve the step until the correlation increases
+            step = 1.0
+            while step > 1e-3:
+                trial = self._update_warping_matrix(matrix.copy(), step * delta_p)
+                ir_trial, iw_trial, _ = self._center_on_overlap(
+                    reference_gray, moving_gray, trial
+                )
+                if np.vdot(ir_trial, iw_trial) > rho * np.linalg.norm(
+                    ir_trial
+                ) * np.linalg.norm(iw_trial):
+                    break
+                step /= 2
+            else:
+                break
+            matrix = trial
 
         return AffineTransform(matrix)
+
+    def _center_on_overlap(self, reference, moving, matrix):
+        """Zero-mean reference and warped moving image on their overlap.
+
+        Returns the two images, set to zero outside the pixels warped from inside
+        the moving image, and the mask of those pixels.
+        """
+        warped = ndi.affine_transform(moving, matrix, order=self._order)
+        valid = ndi.affine_transform(np.ones_like(moving), matrix, order=1) > 0.999
+        if not valid.any():
+            return np.zeros_like(reference), np.zeros_like(warped), valid
+        reference = np.where(valid, reference - reference[valid].mean(), 0)
+        warped = np.where(valid, warped - warped[valid].mean(), 0)
+        return reference, warped, valid
 
 
 class GaussianPyramid:
