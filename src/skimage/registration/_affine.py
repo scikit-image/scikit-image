@@ -1327,28 +1327,28 @@ class ECCAffineSolver(_AffineSolver):
         rho = -1
         last_rho = -self._tol
 
-        ir_mean = np.mean(reference_gray)
-        ir_std = np.std(reference_gray)
-        ir_meancorr = reference_gray - ir_mean
-
-        ir_norm = np.sqrt(np.prod(reference_gray.shape) * ir_std**2)
-
         for _ in range(self._max_iter):
             if np.abs(rho - last_rho) < self._tol:
                 break
 
             iw_warped = ndi.affine_transform(moving_gray, matrix, order=self._order)
 
-            iw_mean = np.mean(iw_warped[iw_warped != 0])
-            iw_std = np.std(iw_warped[iw_warped != 0])
-            iw_norm = np.sqrt(np.sum(iw_warped != 0) * iw_std**2)
+            # Restrict the correlation to the pixels warped from inside the moving image
+            valid = (
+                ndi.affine_transform(np.ones_like(moving_gray), matrix, order=1) > 0.999
+            )
+            ir_meancorr = np.where(
+                valid, reference_gray - reference_gray[valid].mean(), 0
+            )
+            ir_norm = np.linalg.norm(ir_meancorr)
+            iw_warped_meancorr = np.where(valid, iw_warped - iw_warped[valid].mean(), 0)
+            iw_norm = np.linalg.norm(iw_warped_meancorr)
 
-            iw_warped_meancorr = iw_warped - iw_mean
             grad_iw_warped = np.array(
                 [ndi.affine_transform(g, matrix, order=self._order) for g in grad]
             )
 
-            jacobian = self._compute_jacobian(grad_iw_warped, mesh, matrix)
+            jacobian = self._compute_jacobian(grad_iw_warped, mesh, matrix) * valid
 
             hessian = self._compute_hessian(jacobian)
             try:
