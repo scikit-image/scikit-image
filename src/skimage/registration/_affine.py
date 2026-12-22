@@ -561,8 +561,8 @@ class LucasKanadeAffineSolver(_AffineSolver):
     max_iter : int, optional
         Maximum number of iterations. Default is 200.
     tol : float, optional
-        Stop when the norm of the update vector is below `tol`. Default is
-        1e-6.
+        Stop when an update moves no corner of the image by `tol` pixels or
+        more. Default is 0.01.
 
     References
     ----------
@@ -575,7 +575,7 @@ class LucasKanadeAffineSolver(_AffineSolver):
            no. 3, pp. 221-255, 2004. :DOI:`10.1023/B:VISI.0000011205.11775.fd`
     """
 
-    def __init__(self, model_class, order=3, max_iter=200, tol=1e-6):
+    def __init__(self, model_class, order=3, max_iter=200, tol=0.01):
         super().__init__(model_class=model_class, order=order)
         self._max_iter = max_iter
         self._tol = tol
@@ -652,6 +652,11 @@ class LucasKanadeAffineSolver(_AffineSolver):
             axis=1,
         )
 
+        # Corners of the image, for Bouguet's convergence test
+        corners = np.array(
+            [[*c, 1] for c in product(*[(0, n - 1) for n in ref[0].shape[1:]])]
+        ).T
+
         for _ in range(self._max_iter):
             mov_warp, weights = self._warp(ref, mov, matrix)
 
@@ -670,9 +675,10 @@ class LucasKanadeAffineSolver(_AffineSolver):
             )
             if new_matrix is None:
                 break
+            moves = np.linalg.norm(((new_matrix - matrix) @ corners)[:ndim], axis=0)
             matrix = new_matrix
 
-            if np.linalg.norm(r) < self._tol:
+            if moves.max() < self._tol:
                 break
 
         return AffineMotion(matrix)
@@ -724,8 +730,8 @@ class ECCAffineSolver(LucasKanadeAffineSolver):
     max_iter : int, optional
         Maximum number of iterations. Default is 200.
     tol : float, optional
-        Stop when the norm of the update vector is below `tol`. Default is
-        1e-6.
+        Stop when an update moves no corner of the image by `tol` pixels or
+        more. Default is 0.01.
 
     Notes
     -----
@@ -1027,14 +1033,14 @@ class LucasKanadeAffineSolverConfig(AffineSolverConfig):
     max_iter : int, optional
         Maximum number of iterations. Default is 200.
     tol : float, optional
-        Stop when the norm of the update vector is below `tol`. Default is
-        1e-6.
+        Stop when an update moves no corner of the image by `tol` pixels or
+        more. Default is 0.01.
     """
 
     type: AffineSolverType = AffineSolverType.LUCASKANADE
     order: int = 3
     max_iter: int = 200
-    tol: float = 1e-6
+    tol: float = 0.01
 
 
 @dataclass
@@ -1050,14 +1056,14 @@ class ECCAffineSolverConfig(AffineSolverConfig):
     max_iter : int, optional
         Maximum number of iterations. Default is 200.
     tol : float, optional
-        Stop when the norm of the update vector is below `tol`. Default is
-        1e-6.
+        Stop when an update moves no corner of the image by `tol` pixels or
+        more. Default is 0.01.
     """
 
     type: AffineSolverType = AffineSolverType.ECC
     order: int = 3
     max_iter: int = 200
-    tol: float = 1e-6
+    tol: float = 0.01
 
 
 SOLVER_REGISTRY = {

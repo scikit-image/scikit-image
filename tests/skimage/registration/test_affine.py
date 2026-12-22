@@ -263,6 +263,30 @@ def test_invalid_names(kwargs):
         ski.registration.estimate_affine(image, image, **kwargs)
 
 
+def test_stop_when_corners_move_less_than_tol(data_2d_grayscale, monkeypatch):
+    # Bouguet's test: stop at the first update moving no image corner by tol pixels
+    reference = data_2d_grayscale.astype(float)
+    moving = ndi.affine_transform(reference, create_matrix(reference.shape, "affine"))
+    corners = np.array([[0, 0, 1], [0, 63, 1], [63, 0, 1], [63, 63, 1]]).T
+    solver = ski.registration.LucasKanadeAffineSolver(
+        ski.registration.AffineMotion, tol=0.01
+    )
+    moves = []
+    update = solver._update
+
+    def recording_update(ref, mov, matrix, *args):
+        new_matrix = update(ref, mov, matrix, *args)
+        moves.append(
+            np.linalg.norm(((new_matrix - matrix) @ corners)[:2], axis=0).max()
+        )
+        return new_matrix
+
+    monkeypatch.setattr(solver, "_update", recording_update)
+    solver.estimate_affine(reference, moving)
+    assert moves[-1] < 0.01
+    assert min(moves[:-1]) >= 0.01
+
+
 def test_no_pyramid():
     from skimage.registration._affine import _NullPyramid
 
