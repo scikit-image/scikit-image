@@ -9,6 +9,7 @@ import math
 
 import numpy as np
 from scipy import ndimage as ndi
+from scipy.linalg import expm
 from scipy.optimize import minimize
 from scipy import stats
 
@@ -18,11 +19,40 @@ import skimage as ski
 from enum import StrEnum
 
 
+def _unit_matrix(ndim, i, j):
+    """Homogeneous matrix with a single 1 at row i, column j."""
+    matrix = np.zeros((ndim + 1, ndim + 1))
+    matrix[i, j] = 1
+    return matrix
+
+
 class AffineTransform:
     """Affine transform"""
 
     def __init__(self, matrix):
         self.params = matrix
+
+    @staticmethod
+    def generators(ndim):
+        """Generators of the transforms, as homogeneous matrices.
+
+        The translations along each axis, then one generator per entry of the
+        linear part, row by row. A small transform is
+        ``expm(np.tensordot(xi, generators, 1))``.
+
+        Parameters
+        ----------
+        ndim : int
+            Image dimensionality.
+
+        Returns
+        -------
+        generators : ndarray of shape (ndim * (ndim + 1), ndim + 1, ndim + 1)
+        """
+        entries = [(i, ndim) for i in range(ndim)] + list(
+            product(range(ndim), repeat=2)
+        )
+        return np.array([_unit_matrix(ndim, i, j) for i, j in entries])
 
     @staticmethod
     def parameter_vector_to_matrix(parameters, ndim):
@@ -104,6 +134,29 @@ class AffineTransform:
 
 class EuclideanTransform(AffineTransform):
     """Euclidean transform"""
+
+    @staticmethod
+    def generators(ndim):
+        """Generators of the transforms, as homogeneous matrices.
+
+        The translations along each axis, then one rotation per plane (i, j),
+        i < j, turning axis i towards axis j.
+
+        Parameters
+        ----------
+        ndim : int
+            Image dimensionality.
+
+        Returns
+        -------
+        generators : ndarray of shape (ndim * (ndim + 1) // 2, ndim + 1, ndim + 1)
+        """
+        translations = [_unit_matrix(ndim, i, ndim) for i in range(ndim)]
+        rotations = [
+            _unit_matrix(ndim, j, i) - _unit_matrix(ndim, i, j)
+            for i, j in combinations(range(ndim), 2)
+        ]
+        return np.array(translations + rotations)
 
     @staticmethod
     def parameter_vector_to_matrix(parameters, ndim):
@@ -188,6 +241,23 @@ class EuclideanTransform(AffineTransform):
 
 class TranslationTransform(AffineTransform):
     """Translation transform"""
+
+    @staticmethod
+    def generators(ndim):
+        """Generators of the transforms, as homogeneous matrices.
+
+        The translations along each axis.
+
+        Parameters
+        ----------
+        ndim : int
+            Image dimensionality.
+
+        Returns
+        -------
+        generators : ndarray of shape (ndim, ndim + 1, ndim + 1)
+        """
+        return np.array([_unit_matrix(ndim, i, ndim) for i in range(ndim)])
 
     @staticmethod
     def parameter_vector_to_matrix(parameters, ndim):
@@ -829,43 +899,16 @@ class LucasKanadeAffineSolver(_AffineSolver):
         # Initialize G matrix of eq. (32)
         g_mat = np.zeros([len(elems)] * 2)
 
-        # Model reduction
-        if self._model_class == TranslationTransform:
-            # Assumes the parameters are tz,ty,tx
-            h_mat = np.eye(g_mat.shape[0], ndim, dtype=np.float64)
-        elif self._model_class == EuclideanTransform:
-            if ndim == 2:
-                # Assumes the parameters are ty,tx,rz
-                h_mat = np.array(
-                    [
-                        [1.0, 0.0, 0.0],
-                        [0.0, 1.0, 0.0],
-                        [0.0, 0.0, 0.0],
-                        [0.0, 0.0, -1.0],
-                        [0.0, 0.0, 1.0],
-                        [0.0, 0.0, 0.0],
-                    ],
-                )
-            elif ndim == 3:
-                # Assumes the parameters are tz,ty,tx,rz,ry,rx
-                h_mat = np.array(
-                    [
-                        [1.0, 0.0, 0.0, 0.0, 0.0, 0.0],
-                        [0.0, 1.0, 0.0, 0.0, 0.0, 0.0],
-                        [0.0, 0.0, 1.0, 0.0, 0.0, 0.0],
-                        [0.0, 0.0, 0.0, -1.0, 1.0, 0.0],
-                        [0.0, 0.0, 0.0, 1.0, 0.0, -1.0],
-                        [0.0, 0.0, 0.0, 0.0, -1.0, 1.0],
-                    ],
-                )
-            else:
-                raise NotImplementedError(
-                    "Eulidean motion model implemented only in 2D"
-                )
-        elif self._model_class == AffineTransform:
-            h_mat = np.eye(ndim * (ndim + 1), dtype=matrix.dtype)
-        else:
-            raise NotImplementedError(f"Unsupported motion model {self._model_class}")
+        # Model reduction (eq. (70)): the generators of the transform written in
+        # the basis of `elems`, translations then the linear part row by row
+        generators = self._model_class.generators(ndim)
+        h_mat = np.stack(
+            [
+                np.concatenate([g[:ndim, -1], g[:ndim, :ndim].ravel()])
+                for g in generators
+            ],
+            axis=1,
+        )
 
         for _ in range(self._max_iter):
             # Warp each channel of the image
@@ -893,8 +936,8 @@ class LucasKanadeAffineSolver(_AffineSolver):
                 # Solve the system
                 r = np.linalg.solve(h_mat.T @ g_mat @ h_mat, h_mat.T @ b)
 
-                # update the matrix
-                matrix = matrix @ self._parameter_vector_to_matrix(r.ravel(), ndim)
+                # update the matrix, composing with the exponential of the step
+                matrix = matrix @ expm(np.tensordot(r.ravel(), generators, 1))
 
                 if np.linalg.norm(r) < self._tol:
                     break

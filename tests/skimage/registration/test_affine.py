@@ -5,6 +5,7 @@ from itertools import combinations
 import math
 
 import numpy as np
+import scipy as sp
 from scipy import ndimage as ndi
 import skimage as ski
 
@@ -282,11 +283,40 @@ def test_register_affine_multichannel(data_2d_rgb, solver):
     ), f"TRE ({tre.max():.2f}) is more than {max_error} pixels."
 
 
+@pytest.mark.parametrize("ndim", [2, 3])
+@pytest.mark.parametrize("model", models)
+def test_generators(ndim, model):
+    generators = _affine.TRANSFORM_REGISTRY[model].generators(ndim)
+    xi = np.random.default_rng(0).normal(0, 0.3, len(generators))
+    matrix = sp.linalg.expm(np.tensordot(xi, generators, 1))
+    linear = matrix[:ndim, :ndim]
+    assert np.allclose(matrix[ndim], np.eye(ndim + 1)[ndim])
+    if model == "translation":
+        assert np.allclose(linear, np.eye(ndim))
+    if model == "euclidean":
+        assert np.allclose(linear.T @ linear, np.eye(ndim))
+        assert np.isclose(np.linalg.det(linear), 1)
+    assert (
+        len(generators)
+        == {
+            "translation": ndim,
+            "euclidean": ndim * (ndim + 1) // 2,
+            "affine": ndim * (ndim + 1),
+        }[model]
+    )
+
+
 @pytest.mark.parametrize("solver", solvers)
-def test_3d(data_3d, solver):
+@pytest.mark.parametrize("model", models)
+def test_3d(data_3d, solver, model, request):
+    if solver == "ecc" and model == "euclidean":
+        request.applymarker(
+            pytest.mark.xfail(reason="ECC has no 3D Euclidean Jacobian.")
+        )
+    if solver == "studholme" and model != "translation":
+        pytest.xfail("Studholme's Euler angles fail in 3D (and take up to a minute).")
     reference = data_3d
-    model = "translation"
-    forward = np.array([[1, 0, 0, 4], [0, 1, 0, 0], [0, 0, 1, 0], [0, 0, 0, 1]])
+    forward = create_matrix(reference.shape, model)
     moving = ndi.affine_transform(reference, forward)
     tfm = ski.registration.estimate_affine(
         reference, moving, transform_type=model, solver_config=seeded(solver)
