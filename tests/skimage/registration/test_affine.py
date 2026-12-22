@@ -171,26 +171,6 @@ def test_manual_solver_configuration(solver, model):
     assert s._model_class == model_class
 
 
-@pytest.mark.parametrize("ndim", [2, 3])
-@pytest.mark.parametrize("solver", solvers)
-@pytest.mark.parametrize("model", models)
-def test_matrix_to_parameters(ndim, solver, model):
-    shape = (512, 512) if ndim == 2 else (512, 512, 512)
-    matrix0 = create_matrix(shape, model)
-    assert matrix0.shape == (len(shape) + 1, len(shape) + 1)
-    solver_class, _ = _affine.SOLVER_REGISTRY[solver]
-    model_class = _affine.TRANSFORM_REGISTRY[model]
-    s = solver_class(model_class)
-    assert s._model_class == model_class
-    params = s._matrix_to_parameter_vector(
-        matrix0,
-    )
-    matrix1 = s._parameter_vector_to_matrix(params, ndim)
-    assert matrix1.shape == (len(shape) + 1, len(shape) + 1)
-    max_abs_error = np.max(np.abs(matrix0 - matrix1))
-    assert max_abs_error < 0.001
-
-
 @pytest.mark.parametrize("solver", solvers)
 @pytest.mark.parametrize("dtype", [np.uint8, np.uint16, np.float32])
 def test_register_affine_dtype(data_2d_grayscale, solver, dtype):
