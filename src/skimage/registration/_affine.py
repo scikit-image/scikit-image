@@ -466,6 +466,13 @@ class StudholmeAffineSolver(_AffineSolver):
         -------
         motion : AffineMotion
             The estimated motion.
+
+        Raises
+        ------
+        ValueError
+            If the mean weight of the overlap is below 0.1 at the initial
+            matrix, or if the cost function returns NaN there. Trials that
+            raise these errors are skipped.
         """
 
         ref, mov = [
@@ -1108,6 +1115,13 @@ def estimate_affine(
         coordinates to moving image coordinates, so
         ``scipy.ndimage.affine_transform(moving_image, motion.params)``
         registers the moving image onto the reference.
+
+    Raises
+    ------
+    ValueError
+        If `motion_type` or `solver_config` is not valid. With the Studholme
+        solver, also if the mean weight of the overlap is below 0.1 at the
+        initial matrix, or if the cost function returns NaN there.
 
     Notes
     -----

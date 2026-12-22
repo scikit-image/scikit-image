@@ -240,6 +240,29 @@ def test_studholme_keeps_best_after_error(monkeypatch):
     np.testing.assert_allclose(translation, [4, 2])
 
 
+def test_studholme_raises_without_overlap():
+    image = np.random.default_rng(0).random((32, 32))
+    matrix = np.eye(3)
+    matrix[:2, 2] = 100
+    with pytest.raises(ValueError, match="overlap"):
+        ski.registration.estimate_affine(
+            image,
+            image,
+            solver_config=seeded("studholme"),
+            matrix=matrix,
+            pyramid=None,
+        )
+
+
+@pytest.mark.parametrize(
+    "kwargs", [{"motion_type": "rigid"}, {"solver_config": "powell"}]
+)
+def test_invalid_names(kwargs):
+    image = np.zeros((32, 32))
+    with pytest.raises(ValueError, match="Invalid"):
+        ski.registration.estimate_affine(image, image, **kwargs)
+
+
 def test_no_pyramid():
     from skimage.registration._affine import _NullPyramid
 
