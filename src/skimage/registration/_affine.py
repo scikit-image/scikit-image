@@ -14,7 +14,7 @@ from scipy.optimize import minimize
 from scipy import stats
 
 from ..metrics import normalized_mutual_information
-import skimage as ski
+from ..transform import pyramid_gaussian
 
 from enum import StrEnum
 
@@ -864,7 +864,7 @@ class GaussianPyramid:
             list(
                 reversed(
                     list(
-                        ski.transform.pyramid_gaussian(
+                        pyramid_gaussian(
                             x,
                             max_layer=self.max_layers(shape),
                             downscale=self.downscale,
