@@ -48,17 +48,18 @@ matrix = np.linalg.inv(T) @ R @ T
 
 moving = ndi.affine_transform(reference, matrix)
 
+
 ###############################################################################
 # Next, we are going to see how ``ski.registration.estimate_affine`` can recover
 # that transformation starting from only the two images. It does this initially on a
 # much blurrier and smaller version of the two images, then progressively
 # refines the alignment with sharper, full-resolution versions. This is called
 # a Gaussian pyramid. This function can take different solvers for estimating
-# the transformation at each pyramid level. Solvers are "lukas-kanade", "studholme" and "ecc"
+# the transformation at each pyramid level. Solvers are "lucas-kanade", "studholme" and "ecc"
 
 
 transform = ski.registration.estimate_affine(
-    reference, moving, transform_type="affine", solver_config="lukas-kanade"
+    reference, moving, transform_type="euclidean", solver_config="ecc"
 )
 
 ################################################################################

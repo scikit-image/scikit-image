@@ -10,6 +10,7 @@ import math
 import numpy as np
 from scipy import ndimage as ndi
 from scipy.optimize import minimize
+from scipy import stats
 
 from skimage.metrics import normalized_mutual_information
 import skimage as ski
@@ -18,18 +19,224 @@ from enum import StrEnum
 
 
 class AffineTransform:
-    """Temporary"""
+    """Affine transform"""
 
     def __init__(self, matrix):
         self.params = matrix
 
+    @staticmethod
+    def parameter_vector_to_matrix(parameters, ndim):
+        """Transform a vector of parameters into an affine matrix.
+
+        Parameters
+        ----------
+        parameters : ndarray
+            Vector of parameters (see *Notes*).
+        ndim : int
+            Image dimensionality.
+
+        Returns
+        -------
+        matrix : ndarray
+            Homogeneous matrix.
+
+        Notes
+        -----
+        The parameters are the top of the homogeneous matrix minus identity.
+        """
+        # Test if the parameter is actually a homogeneous matrix already
+        if parameters.shape == (ndim + 1, ndim + 1):
+            return parameters
+
+        matrix = np.eye(ndim + 1, dtype=parameters.dtype)
+        matrix[:ndim, -1] = parameters[:ndim].ravel()
+        matrix[:ndim, :ndim] = parameters[ndim:].reshape(ndim, ndim) + np.eye(ndim)
+        return matrix
+
+    @staticmethod
+    def matrix_to_parameter_vector(matrix):
+        """
+        Transform a vector of parameters into an affine matrix.
+
+        Parameters
+        ----------
+        matrix : ndarray
+            Homogeneous matrix.
+
+        Returns
+        -------
+        parameters : ndarray
+            Vector of parameters (see *Notes*).
+
+        """
+        ndim = matrix.shape[0] - 1
+        parameters = np.zeros(ndim * (ndim + 1))
+        parameters[:ndim] = matrix[:ndim, -1].ravel()
+        parameters[ndim:] = (matrix[:ndim, :ndim] - np.eye(ndim)).ravel()
+        return parameters
+
+    @staticmethod
+    def scale(matrix, scale):
+        """
+        Scale the homogeneous matrix.
+
+        Parameters
+        ----------
+        matrix : ndarray
+            Homogeneous matrix.
+        scale : float
+            Scaling factor.
+
+        Returns
+        -------
+        scaled_matrix : ndarray
+            Scaled homogeneous matrix as a ndarray.
+
+        Notes
+        -----
+        This is useful for passing from one pyramid level to the next.
+        """
+        ndim = matrix.shape[0] - 1
+        scaled_matrix = matrix.copy()
+        scaled_matrix[:ndim, -1] *= scale
+        return scaled_matrix
+
 
 class EuclideanTransform(AffineTransform):
-    """Temporary"""
+    """Euclidean transform"""
+
+    @staticmethod
+    def parameter_vector_to_matrix(parameters, ndim):
+        """Transform a vector of parameters into an affine matrix.
+
+        Parameters
+        ----------
+        parameters : ndarray
+            Vector of parameters (see *Notes*).
+        ndim : int
+            Image dimensionality.
+
+        Returns
+        -------
+        matrix : ndarray
+            Homogeneous matrix.
+
+        Notes
+        -----
+        The parameters are [dy,dx,theta] in 2D or [dz,dy,dx,alpha,beta,gamma] in 3D,
+        """
+        # Test if the parameter is actually a homogeneous matrix already
+        if parameters.shape == (ndim + 1, ndim + 1):
+            return parameters
+
+        matrix = np.eye(ndim + 1, dtype=parameters.dtype)
+        # Rotations for each planes
+        for k, a in enumerate(combinations(range(ndim), 2)):
+            c, s = math.cos(parameters[ndim + k]), math.sin(parameters[ndim + k])
+            rot = np.eye(ndim + 1)
+            rot[a[0], a[0]] = c
+            rot[a[0], a[1]] = -s
+            rot[a[1], a[0]] = s
+            rot[a[1], a[1]] = c
+            matrix = matrix @ rot  # tait-byran
+        # Translation along each axis
+        trans = np.eye(ndim + 1)
+        trans[:ndim, -1] = parameters[:ndim].ravel()
+        matrix = matrix @ trans
+        return matrix
+
+    @staticmethod
+    def matrix_to_parameter_vector(matrix):
+        """
+        Transform a vector of parameters into an affine matrix.
+
+        Parameters
+        ----------
+        matrix : ndarray
+            Homogeneous matrix.
+
+        Returns
+        -------
+        parameters : ndarray
+            Vector of parameters (see *Notes*).
+
+        """
+        ndim = matrix.shape[0] - 1
+        parameters = np.zeros(ndim + len(list(combinations(range(ndim), 2))))
+        # Rotations
+        if ndim == 2:
+            parameters[ndim] = np.arctan2(matrix[1, 0], matrix[0, 0])
+        elif ndim == 3:
+            beta = -np.arcsin(-matrix[2, 0])
+            alpha = np.arctan2(matrix[1, 0], matrix[0, 0])
+            gamma = np.arctan2(matrix[2, 1], matrix[2, 2])
+            parameters[3:] = np.array([alpha, beta, gamma])
+        else:
+            raise NotImplementedError(
+                "Euclidean motion model implemented only in 2D/3D"
+            )
+        # Translation along each axis
+        parameters[:ndim] = (
+            np.linalg.inv(matrix[:-1, :-1]) @ matrix[:ndim, -1]
+        ).ravel()
+        return parameters
+
+    @staticmethod
+    def jacobian(parameters, ndim):
+        return np.eye(ndim)
 
 
 class TranslationTransform(AffineTransform):
-    """Temporary"""
+    """Translation transform"""
+
+    @staticmethod
+    def parameter_vector_to_matrix(parameters, ndim):
+        """Transform a vector of parameters into an affine matrix.
+
+        Parameters
+        ----------
+        parameters : ndarray
+            Vector of parameters (see *Notes*).
+        ndim : int
+            Image dimensionality.
+
+        Returns
+        -------
+        matrix : ndarray
+            Homogeneous matrix.
+
+        Notes
+        -----
+        The parameters are [dy,dx] in 2D or [dz,dy,dx] in 3D
+        """
+        # Test if the parameter is actually a homogeneous matrix already
+        if parameters.shape == (ndim + 1, ndim + 1):
+            return parameters
+        matrix = np.eye(ndim + 1)
+        matrix[:ndim, -1] = parameters.ravel()
+        return matrix
+
+    @staticmethod
+    def matrix_to_parameter_vector(matrix):
+        """Transform a vector of parameters into an affine matrix.
+
+        Parameters
+        ----------
+        matrix : ndarray
+            Homogeneous matrix.
+
+        Returns
+        -------
+        parameters : ndarray
+            Vector of parameters (see *Notes*).
+
+        """
+        ndim = matrix.shape[0] - 1
+        return matrix[:ndim, -1].ravel()
+
+    @staticmethod
+    def jacobian(parameters, ndim):
+        return np.eye(ndim)
 
 
 def target_registration_error(shape, matrix):
@@ -90,7 +297,9 @@ def _shuffle_axes_and_unpack_weights_if_necessary(image, channel_axis):
 
 
 class _AffineSolver(ABC):
-    """Abstract base class for affine registration solvers."""
+    """
+    Abstract base class for affine registration solvers.
+    """
 
     def __init__(self, model_class, order=3):
         """Initialize the solver with a model and an interpolation order.
@@ -134,9 +343,9 @@ class _AffineSolver(ABC):
         - euclidean : [dy,dx,theta] in 2D or [dz,dy,dx,alpha,beta,gamma] in 3D,
         - affine: the top of the homogeneous matrix minus identity.
 
-        The solver might want to specialize this method.
+        The concrete implementation might want to specialize this method.
         """
-
+        # return self._model_class.parameter_vector_to_matrix(parameters, ndim)
         # Test if the parameter is actually a homogeneous matrix already
         if parameters.shape == (ndim + 1, ndim + 1):
             return parameters
@@ -193,7 +402,7 @@ class _AffineSolver(ABC):
         - euclidean : [dy,dx,angle] in 2D or [dz,dy,dx,yaw,pitch,roll] in 3D,
         - affine: the top of the homogeneous matrix minus identity.
         """
-
+        # return self._model_class.matrix_to_parameter_vector(matrix)
         ndim = matrix.shape[0] - 1
 
         if self._model_class == TranslationTransform:
@@ -275,6 +484,18 @@ class _AffineSolver(ABC):
 
 
 class StudholmeAffineSolver(_AffineSolver):
+    """
+    Affine registration solver minimizing the cost function using a derivative free minimizer.
+
+    A typical cost function is the Normalised Mutual Information as proposed in [1].
+
+    References
+    ----------
+    .. [1] C. Studholme, D. L. G. Hill, and D. J. Hawkes, 'An overlap invariant entropy measure of 3D medical
+           image alignment', Pattern Recognition, vol. 32, no. 1, pp. 71-86, Jan. 1999,
+
+    """
+
     def __init__(
         self,
         model_class,
@@ -285,11 +506,11 @@ class StudholmeAffineSolver(_AffineSolver):
         minimizer="Powell",
         max_iter=100,
         max_trial=10,
-        min_trial=4,
+        min_trial=3,
         options=None,
     ):
         """
-        Solver minimizing the cost function using a derivative free minimizer.
+        Initialize the solver
 
         Parameters
         ----------
@@ -302,11 +523,11 @@ class StudholmeAffineSolver(_AffineSolver):
         minimizer : str
             Name of the minimizer.
         max_iter : int
-            Maximum number of iterations.
+            Maximum number of iterations used by the minimizer.
         max_trial : int
-            Maximum number of trials.
+            Maximum number of trials with random directions.
         min_trial : int
-            Minimum number of trials.
+            Minimum number of trials with random directions.
         options : dict
             Dictionnary of options passed to :func:`scipy.minimize`.
         """
@@ -317,11 +538,10 @@ class StudholmeAffineSolver(_AffineSolver):
         self.min_trial = min_trial
         if options is None:
             options = {
-                # "maxfev": 10000,
+                "maxfev": 10000,
                 "disp": False,
-                # "xtol": 1e-6,
-                # "ftol": 1e-4,
-                "gtol": 1e-4,
+                "xtol": 1e-6,
+                "ftol": 1e-4,
             }
         self.options = options.copy()
         self.options["maxiter"] = max_iter
@@ -343,10 +563,19 @@ class StudholmeAffineSolver(_AffineSolver):
             The homogenenous matrix centered and scaled.
         """
         ndim = len(shape) - 1
-        v = np.array(shape[1:], dtype=np.float64) / 2
-        new_matrix = matrix.copy().astype(np.float64)
-        new_matrix[:ndim, -1] -= v
-        new_matrix[:ndim, -1] /= v
+        if matrix.shape[0] != ndim + 1 or matrix.shape[1] != ndim + 1:
+            raise ValueError(
+                f"Shape of matrix {matrix.shape} and shape {shape} do not match."
+            )
+        center = np.array(shape[1:], dtype=np.float64) / 2
+        T = np.eye(ndim + 1)
+        T[:ndim, -1] = center
+        new_matrix = np.linalg.inv(T) @ matrix @ T
+        new_matrix[:ndim, -1] /= center
+
+        # Ensure the matrix is homogeneous
+        new_matrix[-1, :] = 0
+        new_matrix[-1, -1] = 1
         return new_matrix
 
     def _invert_center_and_normalize(self, matrix, shape):
@@ -365,10 +594,16 @@ class StudholmeAffineSolver(_AffineSolver):
             The homogenenous matrix decentered and denormalized.
         """
         ndim = len(shape) - 1
-        v = np.array(shape[1:], dtype=np.float64) / 2
+        center = np.array(shape[1:], dtype=np.float64) / 2
+        T = np.eye(ndim + 1)
+        T[:ndim, -1] = center
         new_matrix = matrix.copy().astype(np.float64)
-        new_matrix[:ndim, -1] *= v
-        new_matrix[:ndim, -1] += v
+        new_matrix[:ndim, -1] *= center
+        new_matrix = T @ new_matrix @ np.linalg.inv(T)
+
+        # Ensure the matrix is homogeneous
+        new_matrix[-1, :] = 0
+        new_matrix[-1, -1] = 1
         return new_matrix
 
     def cost(self, parameters, reference_image, moving_image):
@@ -389,13 +624,10 @@ class StudholmeAffineSolver(_AffineSolver):
             The value of the cost function.
         """
         ndim = reference_image[0].ndim - 1
-        # print(parameters)
+
+        # Normalize the parameers
         matrix = self._parameter_vector_to_matrix(parameters, ndim)
         matrix = self._invert_center_and_normalize(matrix, reference_image[0].shape)
-        matrix[-1, :] = 0
-        matrix[-1, -1] = 1
-
-        # print(matrix)
 
         # Transform each channel of the image and weights
         moving_image_warp = [
@@ -407,14 +639,16 @@ class StudholmeAffineSolver(_AffineSolver):
         weights = reference_image[1] * moving_image_warp[1]
 
         # Weights can become very small leading to NaNs
-        if weights.mean() < 0.25:
-            raise ValueError("Error")
+        if weights.mean() < 0.1:
+            raise ValueError(
+                f"Value Error: mean of weights {weights.mean()} is less than 0.1 for matrix {matrix}."
+            )
 
         # Compute the cost
         f = self._cost_function(reference_image[0], moving_image_warp[0], weights)
 
         if np.isnan(f):
-            raise ValueError("Error")
+            raise ValueError("Value Error: cost in NaN.")
         return f
 
     def estimate_affine(
@@ -466,27 +700,29 @@ class StudholmeAffineSolver(_AffineSolver):
         x = parameters
         x0 = x
         for trial in range(self.max_trial):
-            # options["direc"] = 0.1 * stats.ortho_group.rvs(dim=len(parameters))
+            options["direc"] = 0.25 * stats.ortho_group.rvs(dim=len(parameters))
             try:
                 # Minimize the cost function
                 result = minimize(
                     f,
                     x0=x0,
-                    jac=True,
+                    # jac=True,
                     method=self.minimizer_str,
                     options=options,
                 )
 
                 # If cost less than minimum cost, update
-                if result.fun < fvalmin:
+                if result.fun < fvalmin and result.success:
                     fvalmin, x = result.fun, result.x
 
                 # stop after a few successful run
-                if trial == self.min_trial - 1 and fvalmin != np.inf:
+                if trial >= self.min_trial - 1 and fvalmin != np.inf:
                     break
+
             except (ValueError, np.linalg.LinAlgError, RuntimeWarning):
                 x = parameters
-            x0 = np.random.normal(x, 0.001)
+
+            x0 = x  # np.random.normal(x, 0.001)
 
         matrix = self._parameter_vector_to_matrix(x, ndim)
         matrix = self._invert_center_and_normalize(matrix, ref[0].shape)
@@ -498,9 +734,170 @@ class StudholmeAffineSolver(_AffineSolver):
 class LucasKanadeAffineSolver(_AffineSolver):
     """Lucas and Kanade affine solver.
 
+    This implementation follows [1]. It is a compositional version of the
+    Lucas-Kanade approach [2].
+
     Reference
     ---------
-    .. [1] http://robots.stanford.edu/cs223b04/algo_affine_tracking.pdf
+    .. [1] J.-L. Bouget, 'Pyramidal Implementation of the Affine Lucas Kanade Feature Tracker', 1999
+           http://robots.stanford.edu/cs223b04/algo_affine_tracking.pdf
+       [2] S. Baker and I. Matthews, 'Lucas-Kanade 20 Years On: A Unifying Framework',
+           International Journal of Computer Vision, vol. 56, no. 3, pp. 221-55, Feb. 2004,
+           doi: 10.1023/B:VISI.0000011205.11775.fd.
+
+    """
+
+    def __init__(self, model_class, order=3, max_iter=200, tol=1e-6):
+        """Initialize the solver.
+
+        Parameters
+        ----------
+        model_class : ski.transform.Transform
+            Sub class of ski.transform.Transform
+        order : int
+            Order of the spline interpolation.
+        max_iter : int
+            Maximum number of iterations.
+        tol : float
+            Tolerance of the norm of the update vector.
+        """
+        super().__init__(model_class=model_class, order=order)
+        self._max_iter = max_iter
+        self._tol = tol
+
+    def estimate_affine(
+        self, reference_image, moving_image, *, channel_axis=None, matrix=None
+    ):
+        """Estimate the parameters of an affine transform.
+
+        Parameters
+        ----------
+        reference : ndarray of shape (P, M, N) or tuple[ndarray of shape (P, M, N), ndarray of shape (P, M, N)]
+            Reference image and weights.
+        moving : ndarray of shape (P, M, N) or tuple[ndarray of shape (P, M, N), ndarray of shape (P, M, N)]
+            Moving image and weights.
+        channel_axis : int
+            Index of the channel axis.
+        matrix : ski.transform.Transform or ndarray
+            Initial homogeneous transformation matrix.
+        """
+        ref, mov = [
+            _shuffle_axes_and_unpack_weights_if_necessary(image, channel_axis)
+            for image in [reference_image, moving_image]
+        ]
+
+        ndim = ref[0].ndim - 1
+
+        # Initialize with the identity
+        if matrix is None:
+            matrix = np.eye(ndim + 1, dtype=np.float64)
+
+        if isinstance(matrix, AffineTransform):
+            matrix = matrix.params
+
+        # Compute the ij grids along each non channel axis
+        grid = np.meshgrid(
+            *[np.arange(n, dtype=np.float32) for n in ref[0].shape[1:]],
+            indexing="ij",
+        )
+
+        # Compute the 1st derivative of the image in each non channel axis
+        grad = [
+            np.gradient(ref[0].astype(np.float32), axis=k) for k in range(1, ndim + 1)
+        ]
+
+        # Vector of gradients eg: [Iy Ix yIy xIy yIy yIx] (see eq. (27))
+        elems = [*grad, *[x * dx for dx, x in product(grad, grid)]]
+
+        # Initialize G matrix of eq. (32)
+        g_mat = np.zeros([len(elems)] * 2)
+
+        # Model reduction
+        if self._model_class == TranslationTransform:
+            # Assumes the parameters are tz,ty,tx
+            h_mat = np.eye(g_mat.shape[0], ndim, dtype=np.float64)
+        elif self._model_class == EuclideanTransform:
+            if ndim == 2:
+                # Assumes the parameters are ty,tx,rz
+                h_mat = np.array(
+                    [
+                        [1.0, 0.0, 0.0],
+                        [0.0, 1.0, 0.0],
+                        [0.0, 0.0, 0.0],
+                        [0.0, 0.0, -1.0],
+                        [0.0, 0.0, 1.0],
+                        [0.0, 0.0, 0.0],
+                    ],
+                )
+            elif ndim == 3:
+                # Assumes the parameters are tz,ty,tx,rz,ry,rx
+                h_mat = np.array(
+                    [
+                        [1.0, 0.0, 0.0, 0.0, 0.0, 0.0],
+                        [0.0, 1.0, 0.0, 0.0, 0.0, 0.0],
+                        [0.0, 0.0, 1.0, 0.0, 0.0, 0.0],
+                        [0.0, 0.0, 0.0, -1.0, 1.0, 0.0],
+                        [0.0, 0.0, 0.0, 1.0, 0.0, -1.0],
+                        [0.0, 0.0, 0.0, 0.0, -1.0, 1.0],
+                    ],
+                )
+            else:
+                raise NotImplementedError(
+                    "Eulidean motion model implemented only in 2D"
+                )
+        elif self._model_class == AffineTransform:
+            h_mat = np.eye(ndim * (ndim + 1), dtype=matrix.dtype)
+        else:
+            raise NotImplementedError(f"Unsupported motion model {self._model_class}")
+
+        for _ in range(self._max_iter):
+            # Warp each channel of the image
+            mov_warp = np.stack(
+                [ndi.affine_transform(plane, matrix) for plane in mov[0]]
+            )
+
+            # Warp each channel of the weights
+            mov_weights_warp = np.stack(
+                [ndi.affine_transform(plane, matrix) for plane in mov[1]]
+            )
+
+            # Update the weights
+            weights = ref[1] * mov_weights_warp
+
+            # Update G matrix of eq. (32)
+            for i, j in combinations_with_replacement(range(len(elems)), 2):
+                g_mat[i, j] = g_mat[j, i] = (elems[i] * elems[j] * weights).sum()
+
+            # Compute the error (eq. (26))
+            error_image = ref[0] - mov_warp
+
+            # Compute b from eq. (33)
+            b = np.array([[(e * error_image * weights).sum()] for e in elems])
+
+            try:
+                # Solve the system
+                r = np.linalg.solve(h_mat.T @ g_mat @ h_mat, h_mat.T @ b)
+
+                # update the matrix
+                matrix = matrix @ self._parameter_vector_to_matrix(r.ravel(), ndim)
+
+                if np.linalg.norm(r) < self._tol:
+                    break
+
+            except np.linalg.LinAlgError:
+                warnings.warn("Failed to invert linear system (np.linalg.solve).")
+                break
+
+        return AffineTransform(matrix)
+
+
+class ECCNewAffineSolver(_AffineSolver):
+    """ECC affine solver based ont the Lucas and Kanade solver (work in progress).
+
+    Reference
+    ---------
+    .. [1] Jean Louis Bouget, Pyramidal Implementation of the Affine Lucas Kanade Feature Tracker.
+           http://robots.stanford.edu/cs223b04/algo_affine_tracking.pdf
     """
 
     def __init__(self, model_class, order=3, max_iter=200, tol=1e-6):
@@ -613,7 +1010,16 @@ class LucasKanadeAffineSolver(_AffineSolver):
                 g_mat[i, j] = g_mat[j, i] = (elems[i] * elems[j] * weights).sum()
 
             # Compute the error (eq. (26))
+            # compute lambda (eq. (16))
             error_image = ref[0] - mov_warp
+            # GG = h_mat.T @ g_mat @ h_mat
+            # PG = GG @ np.linalg.inv(GG.T @ GG) @ GG.T
+            # iwbar = mov_warp - mov_warp.mean()
+            # irbar = ref[0] - ref[0].mean()
+            # irhat = irbar / np.linalg.norm(irbar)
+            # iwbar2 = np.square(irbar).sum()
+            # iwPgiw = iw * PG * iw
+            # lam =
 
             # Compute b from eq. (33)
             b = np.array([[(e * error_image * weights).sum()] for e in elems])
@@ -1150,7 +1556,7 @@ TRANSFORM_REGISTRY = {
 
 class AffineSolverType(StrEnum):
     STUDHOLME = "studholme"
-    LUCASKANADE = "lukas-kanade"
+    LUCASKANADE = "lucas-kanade"
     ECC = "ecc"
 
 
@@ -1216,7 +1622,7 @@ def estimate_affine(
     *,
     channel_axis=None,
     transform_type="affine",
-    solver_config="lukas-kanade",
+    solver_config="lucas-kanade",
     pyramid=_GAUSSIAN_PYRAMID,
     matrix=None,
 ):
@@ -1232,7 +1638,7 @@ def estimate_affine(
     transform_type: AffineTransformType | str
         The type of affine transform as an enum or a string "affine", "euclidean" or "translation"
     solver_config: AffineSolverConfig | str
-        The configuration of the solver or it name as a string "studholme", "lukas-kanade", "ecc"
+        The configuration of the solver or its name as a string "studholme", "lucas-kanade", "ecc"
     pyramid : Pyramid or None
         A pyramid generator. If ``None``, no pyramid is used. By default, a Gaussian pyramid with 2 levels and a sigma of 32 is used.
     matrix : ndarray or ski.transform.Transform

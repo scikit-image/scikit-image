@@ -301,11 +301,11 @@ def test_register_weight(data_2d_grayscale, solver):
 
 @pytest.mark.parametrize("model", models)
 def test_center_and_normalize(model):
-    shape = [1, 128, 128]
+    shape = [128, 128]
     solver = ski.registration.StudholmeAffineSolver(model)
     mat_a = create_matrix(shape, model)
-    mat_b = solver._center_and_normalize(mat_a, shape)
-    mat_c = solver._invert_center_and_normalize(mat_b, shape)
+    mat_b = solver._center_and_normalize(mat_a, [1, *shape])
+    mat_c = solver._invert_center_and_normalize(mat_b, [1, *shape])
     assert np.abs(mat_a - mat_c).max() < 1e-6
 
 
