@@ -81,8 +81,8 @@ docs = [
     'intersphinx-registry>=0.2411.14',
     'ipywidgets',
     'ipykernel',  # needed until https://github.com/jupyter-widgets/ipywidgets/issues/3731 is resolved
-    'plotly>=5.20',
-    'kaleido==0.2.1',
+    'plotly>=6.1.1',
+    'kaleido>=1.0',
     'scikit-learn>=1.6',
     'sphinx_design>=0.5',
     'pydata-sphinx-theme>=0.16',
@@ -190,7 +190,14 @@ ignore = [
 convention = 'numpy'
 
 [tool.pytest.ini_options]
-minversion = "6.0"
+# pythonpath requires pytest >= 7.0; --strict-config (in addopts) would error
+# on startup with older versions anyway.
+minversion = "7.0"
+# Add the repo root to sys.path so pytest can import from the ``tests/``
+# directory without requiring ``__init__.py`` files in every subdirectory.
+# It does not affect ``src/``; packages there are found via the installed
+# wheel or the meson build directory (set up by spin).
+pythonpath = ["."]
 addopts = [
     "-ra",
     "--strict-config",
