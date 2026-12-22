@@ -70,31 +70,6 @@ class AffineMotion:
         )
         return np.array([_unit_matrix(ndim, i, j) for i, j in entries])
 
-    @staticmethod
-    def scale(matrix, scale):
-        """Rescale a homogeneous matrix for images resampled by a factor.
-
-        Only the translation changes: the linear part is the same at every
-        scale.
-
-        Parameters
-        ----------
-        matrix : ndarray of shape (D + 1, D + 1)
-            Homogeneous matrix.
-        scale : float
-            Resampling factor, e.g. 2 from one pyramid level to the next finer
-            one.
-
-        Returns
-        -------
-        scaled_matrix : ndarray of shape (D + 1, D + 1)
-            Homogeneous matrix for the resampled images.
-        """
-        ndim = matrix.shape[0] - 1
-        scaled_matrix = matrix.copy()
-        scaled_matrix[:ndim, -1] *= scale
-        return scaled_matrix
-
 
 class EuclideanMotion(AffineMotion):
     """Euclidean (rigid) motion: a rotation and a translation.
