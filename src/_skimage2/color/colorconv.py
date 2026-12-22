@@ -947,8 +947,9 @@ def rgbcie2rgb(rgbcie, *, channel_axis=-1):
 def rgb2gray(rgb, *, channel_axis=-1):
     """Compute luma (Y′) of an RGB image.
 
-    The function computes a weighted sum of the R, G, and B channels. It
-    does not linearize the input.
+    The function computes a weighted sum of the R, G, and B values as they
+    are stored in the image. For most images, the result is not CIE
+    luminance. See Notes.
 
     Parameters
     ----------
@@ -983,6 +984,7 @@ def rgb2gray(rgb, *, channel_axis=-1):
     CIE luminance (Y). Luma is not luminance. To compute the luminance of an
     sRGB image, use ``rgb2xyz(rgb)[..., 1]``. For a detailed explanation,
     see :ref:`sphx_glr_auto_examples_color_exposure_plot_rgb_to_gray.py`.
+    For more color science functions, see the colour-science package [3]_.
 
     References
     ----------
@@ -990,6 +992,7 @@ def rgb2gray(rgb, *, channel_axis=-1):
            https://web.archive.org/web/20240109183817/https://poynton.ca/PDFs/ColorFAQ.pdf
     .. [2] Charles Poynton, "Frequently Asked Questions about Gamma", 1998.
            https://web.archive.org/web/20251115100123/https://poynton.ca/PDFs/GammaFAQ.pdf
+    .. [3] https://www.colour-science.org
 
     Examples
     --------
