@@ -821,12 +821,13 @@ class GaussianPyramid:
         n : int
             Number of levels coarser than the full-resolution image.
         """
-        return int(
+        n = int(
             math.floor(
                 math.log(np.min(shape[1:]), self.downscale)
                 - math.log(self._min_size, self.downscale)
             )
         )
+        return max(n, 0)
 
     def first_scale(self, shape):
         """Return the scale of the coarsest level relative to the full image.
@@ -907,7 +908,7 @@ class _NullPyramid:
         n : int
             number of layers
         """
-        return 1
+        return 0
 
     def first_scale(self, shape):
         """Return the smallest scale factor (1)

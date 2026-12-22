@@ -150,6 +150,16 @@ def test_gaussian_pyramid():
         assert p[1][k].shape == (1, n, n)
 
 
+def test_gaussian_pyramid_small_image():
+    # An image smaller than min_size is not downscaled
+    shape = (1, 20, 20)
+    g = ski.registration.GaussianPyramid(min_size=32)
+    assert g.max_layers(shape) == 0
+    assert g.first_scale(shape) == 1
+    p = g.generate(np.zeros(shape), channel_axis=0)
+    assert [x.shape for x in p[0]] == [shape]
+
+
 def test_initial_matrix_through_pyramid(data_2d_grayscale):
     # Without iterations, the initial matrix comes back unchanged
     matrix = create_matrix(data_2d_grayscale.shape, "affine")
@@ -195,7 +205,7 @@ def test_no_pyramid():
     shape = (32, 32)
     image = np.zeros(shape)
     n = _NullPyramid()
-    assert n.max_layers(shape) == 1
+    assert n.max_layers(shape) == 0
     p = n.generate(image, channel_axis=None)
     assert len(p) == 2
     assert len(p[0]) == 1
