@@ -295,6 +295,15 @@ def _shuffle_axes_and_unpack_weights_if_necessary(image, channel_axis):
     return new_image
 
 
+def _warp_weights(weights, matrix):
+    """Warp each channel of the weights with linear interpolation.
+
+    Cubic splines overshoot at mask edges and give negative weights;
+    linear interpolation keeps the weights in [0, 1].
+    """
+    return np.stack([ndi.affine_transform(w, matrix, order=1) for w in weights])
+
+
 class _AffineSolver(ABC):
     """
     Abstract base class for affine registration solvers.
@@ -630,8 +639,10 @@ class StudholmeAffineSolver(_AffineSolver):
 
         # Transform each channel of the image and weights
         moving_image_warp = [
-            np.stack([ndi.affine_transform(plane, matrix) for plane in image])
-            for image in moving_image
+            np.stack(
+                [ndi.affine_transform(plane, matrix) for plane in moving_image[0]]
+            ),
+            _warp_weights(moving_image[1], matrix),
         ]
 
         # Compute weight as the product of the two weights
@@ -855,9 +866,7 @@ class LucasKanadeAffineSolver(_AffineSolver):
             )
 
             # Warp each channel of the weights
-            mov_weights_warp = np.stack(
-                [ndi.affine_transform(plane, matrix) for plane in mov[1]]
-            )
+            mov_weights_warp = _warp_weights(mov[1], matrix)
 
             # Update the weights
             weights = ref[1] * mov_weights_warp
@@ -996,9 +1005,7 @@ class ECCNewAffineSolver(_AffineSolver):
             )
 
             # Warp each channel of the weights
-            mov_weights_warp = np.stack(
-                [ndi.affine_transform(plane, matrix) for plane in mov[1]]
-            )
+            mov_weights_warp = _warp_weights(mov[1], matrix)
 
             # Update the weights
             weights = ref[1] * mov_weights_warp

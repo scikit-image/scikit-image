@@ -299,6 +299,16 @@ def test_register_weight(data_2d_grayscale, solver):
     assert tre_max < max_error, f"TRE ({tre_max:.2f}) is more than {max_error} pixels."
 
 
+def test_warp_weights_stay_in_unit_interval():
+    weights = np.zeros((1, 32, 32))
+    weights[:, 8:24, 8:24] = 1
+    matrix = np.eye(3)
+    matrix[:2, 2] = [0.5, -0.25]
+    warped = _affine._warp_weights(weights, matrix)
+    assert warped.min() >= 0
+    assert warped.max() <= 1
+
+
 @pytest.mark.parametrize("model", models)
 def test_center_and_normalize(model):
     shape = [128, 128]
