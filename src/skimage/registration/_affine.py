@@ -12,7 +12,7 @@ from scipy import ndimage as ndi
 from scipy.optimize import minimize
 from scipy import stats
 
-from skimage.metrics import normalized_mutual_information
+from ..metrics import normalized_mutual_information
 import skimage as ski
 
 from enum import StrEnum
@@ -240,8 +240,7 @@ class TranslationTransform(AffineTransform):
 
 
 def target_registration_error(shape, matrix):
-    """
-    Compute the displacement norm of the transform at each pixel.
+    """Compute the displacement norm of the transform at each pixel.
 
     Parameters
     ----------
@@ -255,7 +254,7 @@ def target_registration_error(shape, matrix):
     error : ndarray
         Norm of the displacement given by the transform.
     """
-    # Create a regular set of points on the grid
+    # create a regular set of points on the grid
     slc = [slice(0, n) for n in shape]
     N = np.prod(shape)
     points = np.stack([*[x.ravel() for x in np.mgrid[slc]], np.ones(N)])
@@ -272,7 +271,7 @@ def _shuffle_axes_and_unpack_weights_if_necessary(image, channel_axis):
     ----------
     image : ndarray or tuple of ndarray
         The input image or a tuple of the input image and weights.
-    channel_axis : int
+    channel_axis : int, optional
         The index of the channel axis.
 
     Returns
@@ -281,13 +280,13 @@ def _shuffle_axes_and_unpack_weights_if_necessary(image, channel_axis):
         A 2-tuple of the image and weights.
     """
 
-    # Create a tuple and broadcast shapes if needed
+    # create a tuple and broadcast shapes if needed
     if isinstance(image, (list, tuple)):
         new_image = np.broadcast_arrays(*image)
     else:
         new_image = (image, np.ones(image.shape))
 
-    # Add a channel axes in first axes if needed
+    # add or move channel axis to first axis
     if channel_axis is None:
         new_image = [np.expand_dims(x, 0) for x in new_image]
     elif channel_axis != 0:
@@ -635,20 +634,19 @@ class StudholmeAffineSolver(_AffineSolver):
             for image in moving_image
         ]
 
-        # Compute the weights as the product of the weigts
-        weights = reference_image[1] * moving_image_warp[1]
+        # Compute weight as the product of the two weights
+        weight = reference_image[1] * moving_image_warp[1]
 
-        # Weights can become very small leading to NaNs
-        if weights.mean() < 0.1:
+        if weight.mean() < 0.1:
             raise ValueError(
-                f"Value Error: mean of weights {weights.mean()} is less than 0.1 for matrix {matrix}."
+                "Mean weight below 0.1: images may have insufficient overlap."
             )
 
         # Compute the cost
-        f = self._cost_function(reference_image[0], moving_image_warp[0], weights)
+        f = self._cost_function(reference_image[0], moving_image_warp[0], weight)
 
         if np.isnan(f):
-            raise ValueError("Value Error: cost in NaN.")
+            raise ValueError("Cost function returned NaN.")
         return f
 
     def estimate_affine(

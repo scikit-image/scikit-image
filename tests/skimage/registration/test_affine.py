@@ -43,23 +43,23 @@ def data_3d():
 
 
 def create_matrix(shape, model):
-    """Create a homogeneous test matrix
+    """Create a homogeneous test matrix.
 
     Parameters
     ----------
-    shape:
+    shape : tuple
         Shape of the reference image.
-    model: {"translation","euclidean","affine"}
-        Model of affine deformation
+    model : {"translation", "euclidean", "affine"}
+        Model of the affine deformation.
 
     Returns
     -------
-    transform: ndarray
-        Affine transformation matrix
+    transform : ndarray
+        Affine transformation matrix.
     """
     rng = np.random.default_rng(42)
     ndim = len(shape)
-    # Center the transformations
+    # center the transformations
     T = np.eye(ndim + 1, dtype=np.float64)
     T[:ndim, -1] = -np.array(shape) / 2
     matrix = np.eye(ndim + 1, dtype=np.float64)
@@ -84,7 +84,7 @@ def create_matrix(shape, model):
             S = np.eye(ndim + 1)
             S[a[0], a[1]] = r
             matrix = S @ matrix
-        # Zoom
+        # zoom
         Z = np.eye(ndim + 1)
         for k in range(ndim):
             Z[k, k] = r = rng.uniform(0.9, 1.1)
