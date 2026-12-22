@@ -20,24 +20,29 @@ emits or receives. Intensity values are *linear*: twice the value means twice
 the light.
 
 Most image files do not store intensity. They store *gamma-encoded* values:
-intensity raised to a power of about 1/2.2. The reason is human vision.
-Vision responds to ratios of intensity: it detects a difference between two
-intensities when their ratio is more than 1.01 [1]_. Gamma encoding spaces
-the values almost evenly in perceived lightness, so each step between codes
-is equally visible.
-
-This spacing makes efficient use of bits. Consider a contrast range of
-100:1, with intensities from 1 to 100. Near black, the intensities 1.00 and
-1.01 must have different codes. With linear coding, the step of 0.01 must
-stay the same up to white. This needs about 9900 codes, or 14 bits. With
-gamma encoding, each step is 1% larger than the step before it. This needs
-only about 460 codes, or 9 bits [1]_.
-
-Gamma encoding started with the cathode ray tube (CRT) display. The light
+intensity raised to a power of about 1/2.2. Gamma encoding started with the
+cathode ray tube (CRT) display, and sRGB was designed to match it. The light
 output of a CRT is its input voltage raised to a power of about 2.5. Video
 cameras applied the inverse power to each signal, so the CRT itself decoded
 the signal. Video systems computed the gray signal from the encoded R′, G′,
 and B′ signals, because this was simple. That weighted sum is luma.
+
+A modern display can decode any encoding. Gamma encoding remains in use
+because it makes efficient use of bits, and because existing files,
+software, and hardware expect it. Vision responds to ratios of intensity: it
+detects a difference between two intensities when their ratio is more than
+1.01 [1]_. Gamma-encoded values are spaced almost evenly in perceived
+lightness, so each step between codes is equally visible.
+
+Consider a contrast range of 100:1, with intensities from 1 to 100. Near
+black, the intensities 1.00 and 1.01 must have different codes. With linear
+coding, the step of 0.01 must stay the same up to white. This needs about
+9900 codes, or 14 bits. With gamma encoding, each step is 1% larger than the
+step before it. This needs only about 460 codes, or 9 bits [1]_. Eight bits
+with gamma encoding are sufficient for typical displays. Formats with more
+bits, such as 16-bit integer or floating point, often store linear values.
+For example, film production and rendering store linear floating-point
+values in OpenEXR files.
 
 To *decode* gamma-encoded values is to apply the inverse function, which
 gives linear values again. Physical calculations, such as the simulation of
