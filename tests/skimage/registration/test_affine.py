@@ -232,6 +232,27 @@ def test_register_affine_dtype(data_2d_grayscale, solver, dtype):
     ), f"TRE ({tre.max():.2f}) is more than {max_error} pixels."
 
 
+@pytest.mark.parametrize("solver", ["lucas-kanade", "ecc"])
+def test_integer_dtype_without_pyramid(data_2d_grayscale, solver):
+    # Integer images register as float ones, also without the pyramid's conversion.
+    # Not Studholme: rescaling the intensities moves its estimate by ~0.1 pixel.
+    reference = data_2d_grayscale
+    moving = ndi.affine_transform(
+        reference, create_matrix(reference.shape, "translation")
+    )
+    matrices = [
+        ski.registration.estimate_affine(
+            reference.astype(dtype),
+            moving.astype(dtype),
+            solver_config=solver,
+            motion_type="translation",
+            pyramid=None,
+        ).params
+        for dtype in (np.uint8, np.float64)
+    ]
+    np.testing.assert_allclose(*matrices, atol=1e-3)
+
+
 @pytest.mark.parametrize("solver", solvers)
 @pytest.mark.parametrize("model", models)
 def test_register_affine_model(data_2d_grayscale, solver, model):

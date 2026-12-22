@@ -15,6 +15,7 @@ from scipy import stats
 
 from ..metrics import normalized_mutual_information
 from ..transform import pyramid_gaussian
+from ..util import img_as_float
 
 from enum import StrEnum
 
@@ -1159,6 +1160,7 @@ def estimate_affine(
         _shuffle_axes_and_unpack_weights_if_necessary(image, channel_axis)
         for image in [reference_image, moving_image]
     ]
+    ref, mov = [(img_as_float(image), weights) for image, weights in (ref, mov)]
 
     # if pyramid is None, we don't use a pyramidal approach
     if pyramid is _GAUSSIAN_PYRAMID:
