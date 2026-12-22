@@ -340,7 +340,7 @@ class StudholmeAffineSolver(_AffineSolver):
     max_trial : int, optional
         Maximum number of trials with random search directions. Default is 10.
     min_trial : int, optional
-        Minimum number of trials with random search directions. Default is 3.
+        Number of successful trials after which to stop. Default is 3.
     options : dict, optional
         Options of Powell's method in :func:`scipy.optimize.minimize`. By
         default ``{"maxfev": 10000, "disp": False, "xtol": 1e-6, "ftol": 1e-4}``;
@@ -502,33 +502,32 @@ class StudholmeAffineSolver(_AffineSolver):
         options = self.options.copy()
         fvalmin = f(parameters)
         x = parameters
-        x0 = x
-        for trial in range(self.max_trial):
+        successes = 0
+        for _ in range(self.max_trial):
             options["direc"] = 0.25 * stats.ortho_group.rvs(
                 dim=len(parameters), random_state=self._rng
             )
             try:
-                # Minimize the cost function
+                # Minimize the cost function from the best parameters so far
                 result = minimize(
                     f,
-                    x0=x0,
+                    x0=x,
                     # jac=True,
                     method="Powell",
                     options=options,
                 )
+            except (ValueError, np.linalg.LinAlgError, RuntimeWarning):
+                continue
 
+            if result.success:
                 # If cost less than minimum cost, update
-                if result.fun < fvalmin and result.success:
+                if result.fun < fvalmin:
                     fvalmin, x = result.fun, result.x
 
-                # stop after a few successful run
-                if trial >= self.min_trial - 1 and fvalmin != np.inf:
+                # stop after a few successful runs
+                successes += 1
+                if successes == self.min_trial:
                     break
-
-            except (ValueError, np.linalg.LinAlgError, RuntimeWarning):
-                x = parameters
-
-            x0 = x
 
         matrix = AffineMotion(matrix @ expm(np.tensordot(x, generators, 1)))
         return matrix

@@ -199,6 +199,47 @@ def test_studholme_cost_uses_order():
     assert costs[0] != costs[1]
 
 
+def run_studholme_trials(monkeypatch, outcomes, min_trial, max_trial):
+    """Run the Studholme solver with a fake minimize returning `outcomes`.
+
+    Each outcome is ``(x, fun, success)``, or ``None`` to raise a ValueError.
+    Returns the number of calls and the translation of the estimate.
+    """
+    calls = []
+
+    def minimize(fun, x0, **kwargs):
+        calls.append(x0)
+        outcome = outcomes[len(calls) - 1]
+        if outcome is None:
+            raise ValueError
+        x, fval, success = outcome
+        return sp.optimize.OptimizeResult(x=np.array(x), fun=fval, success=success)
+
+    monkeypatch.setattr(_affine, "minimize", minimize)
+    image = np.random.default_rng(0).random((16, 16))
+    solver = ski.registration.StudholmeAffineSolver(
+        ski.registration.TranslationMotion, min_trial=min_trial, max_trial=max_trial
+    )
+    motion = solver.estimate_affine(image, image)
+    return len(calls), motion.params[:2, 2]
+
+
+def test_studholme_failed_trials_do_not_count(monkeypatch):
+    # Stop after min_trial successful trials, not after min_trial trials
+    outcomes = [([0, 0], 0, False)] * 3 + [([0, 0], 0, True)] * 2
+    n_calls, _ = run_studholme_trials(monkeypatch, outcomes, 2, 10)
+    assert n_calls == 5
+
+
+def test_studholme_keeps_best_after_error(monkeypatch):
+    # A trial that raises does not discard the best parameters found before
+    outcomes = [([0.5, 0.25], -10, True), None, ([0, 0], -5, True)]
+    n_calls, translation = run_studholme_trials(monkeypatch, outcomes, 2, 10)
+    assert n_calls == 3
+    # Translations are in units of the half-size, 8 pixels
+    np.testing.assert_allclose(translation, [4, 2])
+
+
 def test_no_pyramid():
     from skimage.registration._affine import _NullPyramid
 
