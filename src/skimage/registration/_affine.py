@@ -27,13 +27,21 @@ def _unit_matrix(ndim, i, j):
 
 
 class AffineMotion:
-    """Affine motion.
+    """Affine motion, as a homogeneous matrix.
+
+    The matrix maps output (reference) coordinates to input (moving image)
+    coordinates, in (plane,) row, column order, as in
+    :func:`scipy.ndimage.affine_transform`.
 
     Parameters
     ----------
-    matrix : ndarray of shape (ndim + 1, ndim + 1)
-        Homogeneous matrix, mapping output to input coordinates as in
-        :func:`scipy.ndimage.affine_transform`.
+    matrix : ndarray of shape (D + 1, D + 1)
+        Homogeneous matrix, D being the number of spatial dimensions.
+
+    Attributes
+    ----------
+    params : ndarray of shape (D + 1, D + 1)
+        Homogeneous matrix.
     """
 
     def __init__(self, matrix):
@@ -64,24 +72,23 @@ class AffineMotion:
 
     @staticmethod
     def scale(matrix, scale):
-        """
-        Scale the homogeneous matrix.
+        """Rescale a homogeneous matrix for images resampled by a factor.
+
+        Only the translation changes: the linear part is the same at every
+        scale.
 
         Parameters
         ----------
-        matrix : ndarray
+        matrix : ndarray of shape (D + 1, D + 1)
             Homogeneous matrix.
         scale : float
-            Scaling factor.
+            Resampling factor, e.g. 2 from one pyramid level to the next finer
+            one.
 
         Returns
         -------
-        scaled_matrix : ndarray
-            Scaled homogeneous matrix as a ndarray.
-
-        Notes
-        -----
-        This is useful for passing from one pyramid level to the next.
+        scaled_matrix : ndarray of shape (D + 1, D + 1)
+            Homogeneous matrix for the resampled images.
         """
         ndim = matrix.shape[0] - 1
         scaled_matrix = matrix.copy()
@@ -90,13 +97,21 @@ class AffineMotion:
 
 
 class EuclideanMotion(AffineMotion):
-    """Euclidean motion.
+    """Euclidean (rigid) motion: a rotation and a translation.
+
+    The matrix maps output (reference) coordinates to input (moving image)
+    coordinates, in (plane,) row, column order, as in
+    :func:`scipy.ndimage.affine_transform`.
 
     Parameters
     ----------
-    matrix : ndarray of shape (ndim + 1, ndim + 1)
-        Homogeneous matrix, mapping output to input coordinates as in
-        :func:`scipy.ndimage.affine_transform`.
+    matrix : ndarray of shape (D + 1, D + 1)
+        Homogeneous matrix, D being the number of spatial dimensions.
+
+    Attributes
+    ----------
+    params : ndarray of shape (D + 1, D + 1)
+        Homogeneous matrix.
     """
 
     @staticmethod
@@ -127,11 +142,19 @@ class EuclideanMotion(AffineMotion):
 class TranslationMotion(AffineMotion):
     """Translation motion.
 
+    The matrix maps output (reference) coordinates to input (moving image)
+    coordinates, in (plane,) row, column order, as in
+    :func:`scipy.ndimage.affine_transform`.
+
     Parameters
     ----------
-    matrix : ndarray of shape (ndim + 1, ndim + 1)
-        Homogeneous matrix, mapping output to input coordinates as in
-        :func:`scipy.ndimage.affine_transform`.
+    matrix : ndarray of shape (D + 1, D + 1)
+        Homogeneous matrix, D being the number of spatial dimensions.
+
+    Attributes
+    ----------
+    params : ndarray of shape (D + 1, D + 1)
+        Homogeneous matrix.
     """
 
     @staticmethod
@@ -154,19 +177,34 @@ class TranslationMotion(AffineMotion):
 
 
 def target_registration_error(shape, matrix):
-    """Compute the displacement norm of the transform at each pixel.
+    """Compute the displacement of each pixel by a homogeneous matrix.
+
+    With ``matrix = estimate @ truth``, where ``truth`` warps the reference
+    into the moving image and ``estimate`` registers it back, this is the
+    target registration error, zero everywhere for a perfect estimate.
 
     Parameters
     ----------
-    shape : tuple of (int, ...)
-        Shape of the array.
-    matrix : ndarray
-        Homogeneous matrix.
+    shape : tuple of int
+        Shape of the image, ([P,] M, N).
+    matrix : ndarray of shape (D + 1, D + 1)
+        Homogeneous matrix, with D = ``len(shape)``.
 
     Returns
     -------
-    error : ndarray
-        Norm of the displacement given by the transform.
+    error : ndarray of shape `shape`
+        Norm of the displacement ``matrix @ x - x`` at each pixel ``x``, in
+        pixels.
+
+    Examples
+    --------
+    >>> import numpy as np
+    >>> import skimage as ski
+    >>> matrix = np.eye(3)
+    >>> matrix[:2, 2] = [3, 4]
+    >>> ski.registration.target_registration_error((2, 2), matrix)
+    array([[5., 5.],
+           [5., 5.]])
     """
     # create a regular set of points on the grid
     slc = [slice(0, n) for n in shape]
@@ -246,7 +284,7 @@ class _AffineSolver(ABC):
         model_class : AffineMotion
             The affine transform class.
         order : int
-            The interpolation order used in :func:`scipy.ndimage.affine_tranform`.
+            The interpolation order used in :func:`scipy.ndimage.affine_transform`.
 
         """
         self._model_class = model_class
@@ -281,37 +319,70 @@ class _AffineSolver(ABC):
     def estimate_affine(
         self, reference_image, moving_image, *, channel_axis=None, matrix=None
     ):
-        """
-        Estimate the parameters of an affine transform
+        """Estimate the affine motion at a single scale.
 
         Parameters
         ----------
-        reference_image : ndarray of shape (P, M, N) or tuple[ndarray of shape (P, M, N), ndarray of shape (P, M, N)]
-            Reference image and weights.
-        moving_image : ndarray of shape (P, M, N) or tuple[ndarray of shape (P, M, N), ndarray of shape (P, M, N)]
-            Moving image and weights.
-        channel_axis : int
-            Index of the channel axis
-        matrix : AffineMotion or ndarray
-            Initial homogeneous transformation matrix.
+        reference_image : ndarray or tuple of ndarray
+            Reference image of shape ([P,] M, N), with an extra channel axis if
+            `channel_axis` is not None, or a tuple (image, weights) whose
+            weights are broadcastable to the image.
+        moving_image : ndarray or tuple of ndarray
+            Moving image, or a tuple (image, weights), as `reference_image`.
+        channel_axis : int or None, optional
+            Index of the channel axis, or ``None`` if the images have none.
+        matrix : AffineMotion or ndarray of shape (D + 1, D + 1), optional
+            Initial homogeneous matrix. The identity by default.
 
         Returns
         -------
-        tfm : AffineMotion
-            The estimated transform.
+        motion : AffineMotion
+            The estimated motion.
         """
 
 
 class StudholmeAffineSolver(_AffineSolver):
-    """
-    Affine registration solver minimizing the cost function using a derivative free minimizer.
+    """Affine registration by derivative-free minimization of a cost function.
 
-    A typical cost function is the Normalised Mutual Information as proposed in [1].
+    By default, the cost is minus the normalized mutual information [1]_
+    (:func:`skimage.metrics.normalized_mutual_information`), which can also
+    register images of different modalities. The minimizer is restarted with
+    random search directions.
+
+    Parameters
+    ----------
+    model_class : type
+        Motion class: `AffineMotion`, `EuclideanMotion` or
+        `TranslationMotion`.
+    order : int, optional
+        Order of the spline interpolation.
+    cost_function : callable, optional
+        Cost function to minimize, called as
+        ``cost_function(reference, warped_moving, weights)``.
+    minimizer : str, optional
+        Method of :func:`scipy.optimize.minimize`.
+    max_iter : int, optional
+        Maximum number of iterations of the minimizer.
+    max_trial : int, optional
+        Maximum number of trials with random search directions.
+    min_trial : int, optional
+        Minimum number of trials with random search directions.
+    options : dict, optional
+        Options passed to :func:`scipy.optimize.minimize`. By default
+        ``{"maxfev": 10000, "disp": False, "xtol": 1e-6, "ftol": 1e-4}``;
+        ``"maxiter"`` is set from `max_iter`.
+    rng : {`numpy.random.Generator`, int}, optional
+        Pseudo-random number generator.
+        By default, a PCG64 generator is used (see :func:`numpy.random.default_rng`).
+        If `rng` is an int, it is used to seed the generator.
+
+        The PRNG draws the random search directions.
 
     References
     ----------
-    .. [1] C. Studholme, D. L. G. Hill, and D. J. Hawkes, 'An overlap invariant entropy measure of 3D medical
-           image alignment', Pattern Recognition, vol. 32, no. 1, pp. 71-86, Jan. 1999.
+    .. [1] C. Studholme, D. L. G. Hill and D. J. Hawkes, "An overlap invariant
+           entropy measure of 3D medical image alignment", Pattern
+           Recognition, vol. 32, no. 1, pp. 71-86, 1999.
     """
 
     def __init__(
@@ -328,33 +399,6 @@ class StudholmeAffineSolver(_AffineSolver):
         options=None,
         rng=None,
     ):
-        """
-        Initialize the solver.
-
-        Parameters
-        ----------
-        model_class : type
-            Motion class: `AffineMotion`, `EuclideanMotion` or
-            `TranslationMotion`.
-        order : int
-            Order of the spline interpolation.
-        cost_function : Callable
-            Cost function to minimize.
-        minimizer : str
-            Name of the minimizer.
-        max_iter : int
-            Maximum number of iterations used by the minimizer.
-        max_trial : int
-            Maximum number of trials with random directions.
-        min_trial : int
-            Minimum number of trials with random directions.
-        options : dict
-            Dictionary of options passed to :func:`scipy.minimize`.
-        rng : {numpy.random.Generator, int}, optional
-            Pseudo-random number generator for the random search directions.
-            By default, a PCG64 generator is used (see :func:`numpy.random.default_rng`).
-            If `rng` is an int, it is used to seed the generator.
-        """
         super().__init__(model_class=model_class, order=order)
         self._rng = np.random.default_rng(rng)
         self._cost_function = cost_function
@@ -376,16 +420,17 @@ class StudholmeAffineSolver(_AffineSolver):
 
         Parameters
         ----------
-        parameters : ndarray
-            Vector of parameters, one per generator.
+        parameters : ndarray of shape (K,)
+            Parameters of the increment, one per generator.
         reference_image : tuple of ndarray
             The reference image and weights as a tuple.
         moving_image : tuple of ndarray
             The moving image and weights to register.
-        matrix : ndarray of shape (ndim + 1, ndim + 1)
+        matrix : ndarray of shape (D + 1, D + 1)
             Homogeneous matrix composed with the increment.
-        generators : ndarray of shape (K, ndim + 1, ndim + 1)
-            Generators of the increment ``expm(np.tensordot(parameters, generators, 1))``.
+        generators : ndarray of shape (K, D + 1, D + 1)
+            Generators of the increment
+            ``scipy.linalg.expm(np.tensordot(parameters, generators, 1))``.
 
         Returns
         -------
@@ -420,23 +465,25 @@ class StudholmeAffineSolver(_AffineSolver):
     def estimate_affine(
         self, reference_image, moving_image, *, channel_axis=None, matrix=None
     ):
-        """Estimate the parameters of an affine transform.
+        """Estimate the affine motion at a single scale.
 
         Parameters
         ----------
-        reference_image : ndarray of shape (P, M, N) or tuple[ndarray of shape (P, M, N), ndarray of shape (P, M, N)]
-            Reference image and weights.
-        moving_image : ndarray of shape (P, M, N) or tuple[ndarray of shape (P, M, N), ndarray of shape (P, M, N)]
-            Moving image and weights.
-        channel_axis : int
-            Index of the channel axis.
-        matrix : AffineMotion or ndarray
-            Initial homogeneous transformation matrix.
+        reference_image : ndarray or tuple of ndarray
+            Reference image of shape ([P,] M, N), with an extra channel axis if
+            `channel_axis` is not None, or a tuple (image, weights) whose
+            weights are broadcastable to the image.
+        moving_image : ndarray or tuple of ndarray
+            Moving image, or a tuple (image, weights), as `reference_image`.
+        channel_axis : int or None, optional
+            Index of the channel axis, or ``None`` if the images have none.
+        matrix : AffineMotion or ndarray of shape (D + 1, D + 1), optional
+            Initial homogeneous matrix. The identity by default.
 
         Returns
         -------
-        tfm : AffineMotion
-            The estimated transform.
+        motion : AffineMotion
+            The estimated motion.
         """
 
         ref, mov = [
@@ -506,35 +553,35 @@ class StudholmeAffineSolver(_AffineSolver):
 
 
 class LucasKanadeAffineSolver(_AffineSolver):
-    """Lucas and Kanade affine solver.
+    """Lucas-Kanade affine solver.
 
-    This implementation follows [1]. It is a compositional version of the
-    Lucas-Kanade approach [2].
+    Gauss-Newton minimization of the sum of squared differences between the
+    reference and the warped moving image, with compositional updates, as in
+    [1]_; see [2]_ for the family of Lucas-Kanade algorithms.
+
+    Parameters
+    ----------
+    model_class : type
+        Motion class: `AffineMotion`, `EuclideanMotion` or
+        `TranslationMotion`.
+    order : int, optional
+        Order of the spline interpolation.
+    max_iter : int, optional
+        Maximum number of iterations.
+    tol : float, optional
+        Stop when the norm of the update vector is below `tol`.
 
     References
     ----------
-    .. [1] J.-Y. Bouguet, 'Pyramidal Implementation of the Affine Lucas Kanade Feature Tracker', 1999
+    .. [1] J.-Y. Bouguet, "Pyramidal implementation of the affine Lucas Kanade
+           feature tracker", 1999.
            http://robots.stanford.edu/cs223b04/algo_affine_tracking.pdf
-    .. [2] S. Baker and I. Matthews, 'Lucas-Kanade 20 Years On: A Unifying Framework',
-           International Journal of Computer Vision, vol. 56, no. 3, pp. 221-55, Feb. 2004,
-           doi: 10.1023/B:VISI.0000011205.11775.fd.
+    .. [2] S. Baker and I. Matthews, "Lucas-Kanade 20 years on: a unifying
+           framework", International Journal of Computer Vision, vol. 56,
+           no. 3, pp. 221-255, 2004. :DOI:`10.1023/B:VISI.0000011205.11775.fd`
     """
 
     def __init__(self, model_class, order=3, max_iter=200, tol=1e-6):
-        """Initialize the solver.
-
-        Parameters
-        ----------
-        model_class : type
-            Motion class: `AffineMotion`, `EuclideanMotion` or
-            `TranslationMotion`.
-        order : int
-            Order of the spline interpolation.
-        max_iter : int
-            Maximum number of iterations.
-        tol : float
-            Tolerance of the norm of the update vector.
-        """
         super().__init__(model_class=model_class, order=order)
         self._max_iter = max_iter
         self._tol = tol
@@ -542,23 +589,25 @@ class LucasKanadeAffineSolver(_AffineSolver):
     def estimate_affine(
         self, reference_image, moving_image, *, channel_axis=None, matrix=None
     ):
-        """Estimate the parameters of an affine transform.
+        """Estimate the affine motion at a single scale.
 
         Parameters
         ----------
-        reference_image : ndarray of shape (P, M, N) or tuple[ndarray of shape (P, M, N), ndarray of shape (P, M, N)]
-            Reference image and weights.
-        moving_image : ndarray of shape (P, M, N) or tuple[ndarray of shape (P, M, N), ndarray of shape (P, M, N)]
-            Moving image and weights.
-        channel_axis : int
-            Index of the channel axis.
-        matrix : AffineMotion or ndarray
-            Initial homogeneous transformation matrix.
+        reference_image : ndarray or tuple of ndarray
+            Reference image of shape ([P,] M, N), with an extra channel axis if
+            `channel_axis` is not None, or a tuple (image, weights) whose
+            weights are broadcastable to the image.
+        moving_image : ndarray or tuple of ndarray
+            Moving image, or a tuple (image, weights), as `reference_image`.
+        channel_axis : int or None, optional
+            Index of the channel axis, or ``None`` if the images have none.
+        matrix : AffineMotion or ndarray of shape (D + 1, D + 1), optional
+            Initial homogeneous matrix. The identity by default.
 
         Returns
         -------
-        tfm : AffineMotion
-            The estimated transform.
+        motion : AffineMotion
+            The estimated motion.
         """
         ref, mov = [
             _shuffle_axes_and_unpack_weights_if_necessary(image, channel_axis)
@@ -655,18 +704,38 @@ class LucasKanadeAffineSolver(_AffineSolver):
 
 
 class ECCAffineSolver(LucasKanadeAffineSolver):
-    """Enhanced Correlation Coefficient affine solver.
+    """Enhanced correlation coefficient (ECC) affine solver.
 
-    The Lucas-Kanade solver maximizing the correlation coefficient [1], which
-    is invariant to brightness and contrast changes, with Lemma 1 and a
-    backtracking line search on the correlation.
+    Maximizes the correlation coefficient between the reference and the
+    warped moving image [1]_, which is invariant to changes of brightness and
+    contrast. It is the Lucas-Kanade solver with the step of eq. (19) of [1]_
+    (Lemma 1 when that step is not defined) and a backtracking line search on
+    the correlation coefficient.
+
+    Parameters
+    ----------
+    model_class : type
+        Motion class: `AffineMotion`, `EuclideanMotion` or
+        `TranslationMotion`.
+    order : int, optional
+        Order of the spline interpolation.
+    max_iter : int, optional
+        Maximum number of iterations.
+    tol : float, optional
+        Stop when the norm of the update vector is below `tol`.
+
+    Notes
+    -----
+    Multichannel images are stacked into one vector, with the mean of each
+    channel removed: one correlation coefficient and one contrast change for
+    all channels.
 
     References
     ----------
-    .. [1] G. D. Evangelidis and E. Z. Psarakis, "Parametric Image Alignment Using
-           Enhanced Correlation Coefficient Maximization," in IEEE Transactions on
-           Pattern Analysis and Machine Intelligence, vol. 30, no. 10, pp. 1858-1865,
-           Oct. 2008, doi: 10.1109/TPAMI.2008.113.
+    .. [1] G. D. Evangelidis and E. Z. Psarakis, "Parametric image alignment
+           using enhanced correlation coefficient maximization", IEEE
+           Transactions on Pattern Analysis and Machine Intelligence, vol. 30,
+           no. 10, pp. 1858-1865, 2008. :DOI:`10.1109/TPAMI.2008.113`
     """
 
     def _step(self, ref, mov_warp, weights, elems, g_mat, h_mat):
@@ -718,34 +787,32 @@ class ECCAffineSolver(LucasKanadeAffineSolver):
 
 
 class GaussianPyramid:
-    """Gaussian pyramid."""
+    """Gaussian pyramid for coarse-to-fine registration.
+
+    Parameters
+    ----------
+    downscale : float, optional
+        Downscaling factor between successive levels.
+    min_size : int, optional
+        Minimum size, in pixels, of the coarsest level along each spatial axis.
+    """
 
     def __init__(self, downscale=2.0, min_size=32):
-        """Initialize the Gaussian pyramid.
-
-        Parameters
-        ----------
-        downscale : float
-            Downsampling factor between successive scales.
-        min_size : int
-            Minimum size of the image in the pyramid.
-        """
         self._min_size = min_size
         self.downscale = downscale
 
     def max_layers(self, shape):
-        """
-        Compute the maximum number of layers for an image shape.
+        """Compute the number of downscaled levels for an image shape.
 
         Parameters
         ----------
-        shape : tuple
-            The image shape (including channel in axes 0).
+        shape : tuple of int
+            Image shape, with the channel axis first.
 
         Returns
         -------
         n : int
-            Number of layers.
+            Number of levels coarser than the full-resolution image.
         """
         return int(
             math.floor(
@@ -755,42 +822,38 @@ class GaussianPyramid:
         )
 
     def first_scale(self, shape):
-        """
-        Return the smallest scale factor.
+        """Return the scale factor applied to an initial matrix.
 
         Parameters
         ----------
-        shape : tuple
-            The image shape (including channel in axes 0).
+        shape : tuple of int
+            Image shape, with the channel axis first.
 
         Returns
         -------
         scale : float
-            The smallest scaling factor.
+            Factor applied to the translation of the initial matrix for the
+            coarsest level.
         """
         scale = math.pow(self.downscale, -self.max_layers(shape) - 1)
         return scale
 
     def generate(self, image, channel_axis=0):
-        """Generate a Gaussian pyramid for the input image and weights.
+        """Generate the pyramids of an image and its weights.
 
         Parameters
         ----------
-        image : ndarray or tuple[ndarray]
-            Original image or tuple with image and weights.
-        channel_axis : int
-            Index of the axes corresponding to the channel.
+        image : ndarray or tuple of ndarray
+            Image, or a tuple (image, weights) whose weights are broadcastable
+            to the image. Without weights, the weights are ones.
+        channel_axis : int or None, optional
+            Index of the channel axis, or ``None`` if the image has none.
 
         Returns
         -------
-        pyramids : list[list[ndarray]]
-            The pyramids as a 2-tuple of list of images from the lower resolution to
-            the full image with the channels in the first axis for both the image
-            and the weights.
-
-        Notes
-        -----
-        If the input image is a ndarray, weights will be initialized to ones.
+        pyramids : list of two lists of ndarray
+            Pyramids of the image and of the weights, each from the coarsest
+            level to the full image, with the channel axis first.
         """
 
         image = _shuffle_axes_and_unpack_weights_if_necessary(image, channel_axis)
@@ -880,6 +943,8 @@ class _NullPyramid:
 
 
 class AffineMotionType(StrEnum):
+    """Type of motion estimated by `estimate_affine`."""
+
     AFFINE = "affine"
     EUCLIDEAN = "euclidean"
     TRANSLATION = "translation"
@@ -893,6 +958,8 @@ MOTION_REGISTRY = {
 
 
 class AffineSolverType(StrEnum):
+    """Solver used by `estimate_affine`."""
+
     STUDHOLME = "studholme"
     LUCASKANADE = "lucas-kanade"
     ECC = "ecc"
@@ -905,7 +972,7 @@ class AffineSolverConfig(ABC):
     type: AffineSolverType
 
     def solver_kwargs(self) -> dict:
-        """Return the fields of the configuration class as a dictionary"""
+        """Return the fields of the configuration, except `type`, as a dictionary."""
         base_fields = {f.name for f in fields(AffineSolverConfig)}
         return {
             f.name: getattr(self, f.name)
@@ -916,7 +983,17 @@ class AffineSolverConfig(ABC):
 
 @dataclass
 class StudholmeAffineSolverConfig(AffineSolverConfig):
-    """Configuration for affine Studholme solver."""
+    """Configuration of `StudholmeAffineSolver` for `estimate_affine`.
+
+    Parameters
+    ----------
+    type : AffineSolverType, optional
+        Solver type; keep the default.
+    order : int, optional
+        Order of the spline interpolation.
+    rng : {`numpy.random.Generator`, int}, optional
+        Pseudo-random number generator for the random search directions.
+    """
 
     type: AffineSolverType = AffineSolverType.STUDHOLME
     order: int = 3
@@ -925,7 +1002,19 @@ class StudholmeAffineSolverConfig(AffineSolverConfig):
 
 @dataclass
 class LucasKanadeAffineSolverConfig(AffineSolverConfig):
-    """Configuration for affine Lucas and Kanade solver."""
+    """Configuration of `LucasKanadeAffineSolver` for `estimate_affine`.
+
+    Parameters
+    ----------
+    type : AffineSolverType, optional
+        Solver type; keep the default.
+    order : int, optional
+        Order of the spline interpolation.
+    max_iter : int, optional
+        Maximum number of iterations.
+    tol : float, optional
+        Stop when the norm of the update vector is below `tol`.
+    """
 
     type: AffineSolverType = AffineSolverType.LUCASKANADE
     order: int = 3
@@ -935,7 +1024,19 @@ class LucasKanadeAffineSolverConfig(AffineSolverConfig):
 
 @dataclass
 class ECCAffineSolverConfig(AffineSolverConfig):
-    """Configuration for affine ECC solver."""
+    """Configuration of `ECCAffineSolver` for `estimate_affine`.
+
+    Parameters
+    ----------
+    type : AffineSolverType, optional
+        Solver type; keep the default.
+    order : int, optional
+        Order of the spline interpolation.
+    max_iter : int, optional
+        Maximum number of iterations.
+    tol : float, optional
+        Stop when the norm of the update vector is below `tol`.
+    """
 
     type: AffineSolverType = AffineSolverType.ECC
     order: int = 3
@@ -965,35 +1066,58 @@ def estimate_affine(
     pyramid=_GAUSSIAN_PYRAMID,
     matrix=None,
 ):
-    """
-    Estimate the affine transform registering the moving image to the reference image.
+    """Estimate the affine motion registering a moving image to a reference.
 
     Parameters
     ----------
-    reference_image : ndarray of shape (C, P, M, N) or tuple[ndarray of shape (C, P, M, N), ndarray of shape (C, P, M, N)]
-        The reference image or reference image and weight tuple.
-    moving_image : ndarray of shape (C, P, M, N) or tuple[ndarray of shape (C, P, M, N), ndarray of shape (C, P, M, N)]
-        The moving image to register or moving image and weight tuple.
+    reference_image : ndarray or tuple of ndarray
+        Reference image of shape ([P,] M, N), with an extra channel axis if
+        `channel_axis` is not None, or a tuple (image, weights) whose weights
+        are broadcastable to the image. Pixels of zero weight are ignored.
+    moving_image : ndarray or tuple of ndarray
+        Moving image, or a tuple (image, weights), as `reference_image`.
     channel_axis : int or None, optional
-        Index of the channel axis, or ``None`` if the images have no channel axis.
-    motion_type : AffineMotionType or str, optional
-        The type of motion as an enum or a string "affine", "euclidean" or "translation".
-    solver_config : AffineSolverConfig or str, optional
-        The configuration of the solver or its name as a string "studholme", "lucas-kanade" or "ecc".
+        Index of the channel axis, or ``None`` if the images have none.
+    motion_type : {"affine", "euclidean", "translation"} or AffineMotionType, optional
+        Type of motion to estimate.
+    solver_config : {"lucas-kanade", "ecc", "studholme"} or AffineSolverConfig, optional
+        Solver, by name with its default settings, or as a configuration such
+        as ``ECCAffineSolverConfig(max_iter=100)``.
     pyramid : GaussianPyramid or None, optional
-        A pyramid generator. If ``None``, no pyramid is used. By default, a Gaussian pyramid downscaling by 2 down to a size of 32 pixels is used.
-    matrix : ndarray or AffineMotion
-        The initial transform.
+        Pyramid for coarse-to-fine estimation. By default, a Gaussian pyramid
+        downscaling by 2 down to a size of 32 pixels. If ``None``, the images
+        are registered at full resolution only.
+    matrix : ndarray of shape (D + 1, D + 1) or AffineMotion, optional
+        Initial homogeneous matrix, at full resolution, D being the number of
+        spatial dimensions. The identity by default.
 
     Returns
     -------
-    transform : AffineMotion
-        The estimated affine transform.
+    motion : AffineMotion
+        The estimated motion. Its matrix ``motion.params`` maps reference
+        coordinates to moving image coordinates, so
+        ``scipy.ndimage.affine_transform(moving_image, motion.params)``
+        registers the moving image onto the reference.
 
     Notes
     -----
-    The affine transform matrix is compatible with the convention of :func:`scipy.ndimage.affine_transform`
-    and uses for example the row, columns order in 2D.
+    Coordinates are in (plane,) row, column order, as in NumPy indexing and
+    :func:`scipy.ndimage.affine_transform`, not in the (x, y) order of
+    :mod:`skimage.transform`.
+
+    Examples
+    --------
+    >>> import numpy as np
+    >>> import scipy as sp
+    >>> import skimage as ski
+    >>> reference = ski.data.camera()[::4, ::4].astype(float)
+    >>> matrix = np.array([[1, 0, 2.5], [0, 1, -1.5], [0, 0, 1]])
+    >>> moving = sp.ndimage.affine_transform(reference, matrix)
+    >>> motion = ski.registration.estimate_affine(
+    ...     reference, moving, motion_type="translation"
+    ... )
+    >>> np.round(motion.params[:2, 2], 1)
+    array([-2.5,  1.5])
     """
 
     # Configure the transform type
