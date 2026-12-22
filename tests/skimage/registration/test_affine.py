@@ -142,11 +142,22 @@ def test_gaussian_pyramid():
     p = g.generate(image, channel_axis=0)
     assert len(p) == 2  # image and weights
     assert len(p[0]) == 3  # 3 scales 8, 16, 32
+    assert g.first_scale(shape) == p[0][0].shape[1] / shape[1]
     # test the shape of the elements of the pyramid
     for k in range(len(p[0])):
         n = int(shape[1] / np.pow(2.0, len(p[0]) - k - 1))
         assert p[0][k].shape == (1, n, n)
         assert p[1][k].shape == (1, n, n)
+
+
+def test_initial_matrix_through_pyramid(data_2d_grayscale):
+    # Without iterations, the initial matrix comes back unchanged
+    matrix = create_matrix(data_2d_grayscale.shape, "affine")
+    config = _affine.LucasKanadeAffineSolverConfig(max_iter=0)
+    tfm = ski.registration.estimate_affine(
+        data_2d_grayscale, data_2d_grayscale, matrix=matrix, solver_config=config
+    )
+    np.testing.assert_allclose(tfm.params, matrix)
 
 
 def test_no_pyramid():

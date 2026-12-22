@@ -822,7 +822,7 @@ class GaussianPyramid:
         )
 
     def first_scale(self, shape):
-        """Return the scale factor applied to an initial matrix.
+        """Return the scale of the coarsest level relative to the full image.
 
         Parameters
         ----------
@@ -832,10 +832,9 @@ class GaussianPyramid:
         Returns
         -------
         scale : float
-            Factor applied to the translation of the initial matrix for the
-            coarsest level.
+            Size of the coarsest level divided by the size of the image.
         """
-        scale = math.pow(self.downscale, -self.max_layers(shape) - 1)
+        scale = math.pow(self.downscale, -self.max_layers(shape))
         return scale
 
     def generate(self, image, channel_axis=0):
