@@ -61,7 +61,7 @@ moving = ndi.affine_transform(reference, matrix)
 
 
 transform = ski.registration.estimate_affine(
-    reference, moving, transform_type="euclidean", solver_config="ecc"
+    reference, moving, motion_type="euclidean", solver_config="ecc"
 )
 
 ###############################################################################

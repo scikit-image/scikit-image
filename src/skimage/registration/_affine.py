@@ -879,16 +879,16 @@ class _NullPyramid:
         return ([image[0]], [image[1]])
 
 
-class AffineTransformType(StrEnum):
+class AffineMotionType(StrEnum):
     AFFINE = "affine"
     EUCLIDEAN = "euclidean"
     TRANSLATION = "translation"
 
 
-TRANSFORM_REGISTRY = {
-    AffineTransformType.AFFINE: AffineMotion,
-    AffineTransformType.EUCLIDEAN: EuclideanMotion,
-    AffineTransformType.TRANSLATION: TranslationMotion,
+MOTION_REGISTRY = {
+    AffineMotionType.AFFINE: AffineMotion,
+    AffineMotionType.EUCLIDEAN: EuclideanMotion,
+    AffineMotionType.TRANSLATION: TranslationMotion,
 }
 
 
@@ -960,7 +960,7 @@ def estimate_affine(
     moving_image,
     *,
     channel_axis=None,
-    transform_type="affine",
+    motion_type="affine",
     solver_config="lucas-kanade",
     pyramid=_GAUSSIAN_PYRAMID,
     matrix=None,
@@ -976,8 +976,8 @@ def estimate_affine(
         The moving image to register or moving image and weight tuple.
     channel_axis : int or None, optional
         Index of the channel axis, or ``None`` if the images have no channel axis.
-    transform_type : AffineTransformType or str, optional
-        The type of affine transform as an enum or a string "affine", "euclidean" or "translation".
+    motion_type : AffineMotionType or str, optional
+        The type of motion as an enum or a string "affine", "euclidean" or "translation".
     solver_config : AffineSolverConfig or str, optional
         The configuration of the solver or its name as a string "studholme", "lucas-kanade" or "ecc".
     pyramid : GaussianPyramid or None, optional
@@ -997,12 +997,12 @@ def estimate_affine(
     """
 
     # Configure the transform type
-    if transform_type not in TRANSFORM_REGISTRY:
+    if motion_type not in MOTION_REGISTRY:
         raise ValueError(
-            f"Invalid transform_type '{transform_type}'. "
-            f"Must be one of {[e.value for e in AffineTransformType]}."
+            f"Invalid motion_type '{motion_type}'. "
+            f"Must be one of {[e.value for e in AffineMotionType]}."
         )
-    model_class = TRANSFORM_REGISTRY[transform_type]
+    model_class = MOTION_REGISTRY[motion_type]
 
     # Configure the solver using the class and the configuration
     if isinstance(solver_config, AffineSolverConfig):

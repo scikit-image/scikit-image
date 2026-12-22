@@ -165,7 +165,7 @@ def test_no_pyramid():
 @pytest.mark.parametrize("model", models)
 def test_manual_solver_configuration(solver, model):
     solver_class, _ = _affine.SOLVER_REGISTRY[solver]
-    model_class = _affine.TRANSFORM_REGISTRY[model]
+    model_class = _affine.MOTION_REGISTRY[model]
     # test passing an extra configuration parameter
     s = solver_class(model_class, order=5)
     assert s._model_class == model_class
@@ -181,7 +181,7 @@ def test_register_affine_dtype(data_2d_grayscale, solver, dtype):
         reference.astype(dtype),
         moving.astype(dtype),
         solver_config=seeded(solver),
-        transform_type="translation",
+        motion_type="translation",
     )
     assert tfm.params.shape == (3, 3)
     tre = ski.registration.target_registration_error(
@@ -199,7 +199,7 @@ def test_register_affine_model(data_2d_grayscale, solver, model):
     forward = create_matrix(reference.shape, model)
     moving = ndi.affine_transform(reference, forward)
     tfm = ski.registration.estimate_affine(
-        reference, moving, transform_type=model, solver_config=seeded(solver)
+        reference, moving, motion_type=model, solver_config=seeded(solver)
     )
     assert tfm.params.shape == (3, 3)
     tre = ski.registration.target_registration_error(
@@ -221,7 +221,7 @@ def test_register_affine_init(data_2d_grayscale, solver, model):
         reference,
         moving,
         solver_config=seeded(solver),
-        transform_type=model,
+        motion_type=model,
         matrix=backward,
     )
     assert tfm.params.shape == (3, 3)
@@ -246,7 +246,7 @@ def test_register_affine_multichannel(data_2d_rgb, solver):
         reference,
         moving,
         solver_config=seeded(solver),
-        transform_type=model,
+        motion_type=model,
         channel_axis=2,
     )
     tre = ski.registration.target_registration_error(shape, tfm.params @ forward)
@@ -259,7 +259,7 @@ def test_register_affine_multichannel(data_2d_rgb, solver):
 @pytest.mark.parametrize("ndim", [2, 3])
 @pytest.mark.parametrize("model", models)
 def test_generators(ndim, model):
-    generators = _affine.TRANSFORM_REGISTRY[model].generators(ndim)
+    generators = _affine.MOTION_REGISTRY[model].generators(ndim)
     xi = np.random.default_rng(0).normal(0, 0.3, len(generators))
     matrix = sp.linalg.expm(np.tensordot(xi, generators, 1))
     linear = matrix[:ndim, :ndim]
@@ -291,7 +291,7 @@ def test_3d(data_3d, solver, model):
     forward = create_matrix(reference.shape, model)
     moving = ndi.affine_transform(reference, forward)
     tfm = ski.registration.estimate_affine(
-        reference, moving, transform_type=model, solver_config=seeded(solver)
+        reference, moving, motion_type=model, solver_config=seeded(solver)
     )
     tre = ski.registration.target_registration_error(
         reference.shape, tfm.params @ forward
@@ -313,7 +313,7 @@ def test_register_weight(data_2d_grayscale, solver):
     tfm = ski.registration.estimate_affine(
         (reference, weight_reference),
         (moving, weight_moving),
-        transform_type=model,
+        motion_type=model,
         solver_config=seeded(solver),
     )
     assert tfm.params.shape == (3, 3)
@@ -339,7 +339,7 @@ def test_warp_weights_stay_in_unit_interval():
 def test_no_motion(data_2d_grayscale, solver, model):
     reference = data_2d_grayscale
     tfm = ski.registration.estimate_affine(
-        reference, reference, transform_type=model, solver_config=seeded(solver)
+        reference, reference, motion_type=model, solver_config=seeded(solver)
     )
     tre = ski.registration.target_registration_error(reference.shape, tfm.params)
     tre_max = tre.max()
