@@ -737,7 +737,7 @@ class LucasKanadeAffineSolver(_AffineSolver):
 
     Reference
     ---------
-    .. [1] J.-L. Bouget, 'Pyramidal Implementation of the Affine Lucas Kanade Feature Tracker', 1999
+    .. [1] J.-Y. Bouguet, 'Pyramidal Implementation of the Affine Lucas Kanade Feature Tracker', 1999
            http://robots.stanford.edu/cs223b04/algo_affine_tracking.pdf
        [2] S. Baker and I. Matthews, 'Lucas-Kanade 20 Years On: A Unifying Framework',
            International Journal of Computer Vision, vol. 56, no. 3, pp. 221-55, Feb. 2004,
@@ -894,7 +894,7 @@ class ECCNewAffineSolver(_AffineSolver):
 
     Reference
     ---------
-    .. [1] Jean Louis Bouget, Pyramidal Implementation of the Affine Lucas Kanade Feature Tracker.
+    .. [1] J.-Y. Bouguet, Pyramidal Implementation of the Affine Lucas Kanade Feature Tracker.
            http://robots.stanford.edu/cs223b04/algo_affine_tracking.pdf
     """
 
