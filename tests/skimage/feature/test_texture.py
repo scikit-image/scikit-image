@@ -59,7 +59,7 @@ class TestGLCM:
         # 25 x 25 gray co-occurrence matrix for single passed distance and angle.
         P00 = graycomatrix(image, [1], [angle], levels=25)[:, :, 0, 0]
         # Unique values, at most one corresponding neighbor, so each pair occurs
-        # once, and `nonzero` finds every pair.
+        # once.
         assert np.max(P00) == 1
         # Row and column of each non-zero entry in P00: the gray levels of the
         # first and second pixel of each counted pair. Because `image` is a
