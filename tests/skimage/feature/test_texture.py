@@ -54,7 +54,7 @@ class TestGLCM:
     def test_angle_directions(self, angle, offset):
         # Each angle counts pairs with the second pixel at this (row, column)
         # offset from the first, as described in the docstring. Every value
-        # in `image` is distinct, so each pair identifies its two positions.
+        # in `image` is distinct, so a value pair maps to two unique positions.
         image = np.arange(25, dtype=np.uint8).reshape(5, 5)
         # 25 x 25 gray co-occurrence matrix for single passed distance and angle.
         P00 = graycomatrix(image, [1], [angle], levels=25)[:, :, 0, 0]
