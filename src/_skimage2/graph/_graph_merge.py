@@ -45,8 +45,7 @@ def _rename_node(graph, node_id, copy_id):
     graph.nodes[copy_id].update(graph.nodes[node_id])
 
     for nbr in graph.neighbors(node_id):
-        wt = graph[node_id][nbr]['weight']
-        graph.add_edge(nbr, copy_id, {'weight': wt})
+        graph.add_edge(nbr, copy_id, graph[node_id][nbr].copy())
 
     graph.remove_node(node_id)
 
