@@ -1,4 +1,9 @@
-"""Drawing primitives, such as lines, circles, text, etc."""
+"""Utilities for generating coordinates of different shapes and curves.
+
+Use the tools in this submodule to generate coordinates for basic geometric
+shapes such as ellipses or Bézier curves. Additional tools allow the creation
+of masks from polygons.
+"""
 
 import lazy_loader as _lazy
 
