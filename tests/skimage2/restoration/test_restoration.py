@@ -122,6 +122,59 @@ def test_unsupervised_wiener_deprecated_user_param():
     )
 
 
+@pytest.mark.parametrize(
+    'deconvolve',
+    [
+        lambda *args, **kwargs: restoration.wiener(*args, balance=0.1, **kwargs),
+        lambda *args, **kwargs: restoration.unsupervised_wiener(*args, rng=0, **kwargs)[
+            0
+        ],
+    ],
+    ids=['wiener', 'unsupervised_wiener'],
+)
+class TestWienerFilterForms:
+    """Equivalent representations of `psf` and `reg` give the same result."""
+
+    # Asymmetric, so that the transfer functions have an imaginary part
+    psf = np.array([[0, 0, 0], [0, 0.5, 0.3], [0, 0.2, 0]])
+    reg = np.array([[0, 0, 0], [0, 1, -1], [0, 0, 0]], dtype=float)
+    image = ndi.convolve(test_img[100:132, 200:232], psf, mode='wrap')
+
+    @pytest.mark.parametrize('dtype', [np.float32, np.float64])
+    @pytest.mark.parametrize('is_real', [True, False])
+    def test_transfer_function(self, deconvolve, is_real, dtype):
+        image = self.image.astype(dtype)
+        psf_tf, reg_tf = (
+            uft.ir2tf(f, image.shape, is_real=is_real) for f in (self.psf, self.reg)
+        )
+        assert np.abs(psf_tf.imag).max() > 0.1
+
+        expected = deconvolve(image, self.psf, reg=self.reg, is_real=is_real)
+        result = deconvolve(image, psf_tf, reg=reg_tf, is_real=is_real)
+        assert result.dtype == expected.dtype == dtype
+        np.testing.assert_allclose(
+            result, expected, atol=1e-4 if dtype == np.float32 else 1e-10
+        )
+
+    @pytest.mark.parametrize('is_real', [True, False])
+    def test_impulse_response_with_image_shape(self, deconvolve, is_real):
+        # Impulse responses are centered on `size // 2`
+        padded = np.zeros(self.image.shape)
+        padded[15:18, 15:18] = self.psf
+
+        expected = deconvolve(self.image, self.psf, is_real=is_real)
+        result = deconvolve(self.image, padded, is_real=is_real)
+        np.testing.assert_allclose(result, expected, atol=1e-10)
+
+    @pytest.mark.parametrize('name', ['psf', 'reg'])
+    @pytest.mark.parametrize('is_real', [True, False])
+    def test_transfer_function_wrong_shape(self, deconvolve, is_real, name):
+        filters = {'psf': self.psf, 'reg': self.reg}
+        filters[name] = uft.ir2tf(filters[name], self.image.shape, is_real=not is_real)
+        with pytest.raises(ValueError, match=f'`{name}` is complex-valued'):
+            deconvolve(self.image, filters['psf'], reg=filters['reg'], is_real=is_real)
+
+
 def test_image_shape():
     """Test that shape of output image in deconvolution is same as input.
 

@@ -7,6 +7,44 @@ from _skimage2._shared.utils import _supported_float_type
 from . import uft
 
 
+def _as_transfer_function(filt, *, name, image_shape, float_type, is_real):
+    """Return the transfer function of a filter.
+
+    Parameters
+    ----------
+    filt : ndarray
+        Impulse response if real-valued, transfer function if complex-valued.
+    name : str
+        Parameter name to use in the error message.
+    image_shape : tuple of int
+        Shape of the image to filter.
+    float_type : dtype
+        Real dtype that determines the precision of the result.
+    is_real : bool
+        Whether transfer functions cover only half the frequency space, as in
+        :func:`numpy.fft.rfftn`.
+
+    Returns
+    -------
+    transfer_function : ndarray
+        Complex-valued transfer function.
+    """
+    if not np.iscomplexobj(filt):
+        filt = filt.astype(float_type, copy=False)
+        return uft.ir2tf(filt, image_shape, is_real=is_real)
+
+    expected_shape = tuple(image_shape)
+    if is_real:
+        expected_shape = expected_shape[:-1] + (expected_shape[-1] // 2 + 1,)
+    if filt.shape != expected_shape:
+        raise ValueError(
+            f"`{name}` is complex-valued, and therefore a transfer function; "
+            f"with `is_real={is_real}` it must have shape {expected_shape}, "
+            f"got {filt.shape}"
+        )
+    return filt.astype(np.promote_types(float_type, np.complex64), copy=False)
+
+
 def wiener(image, psf, balance, reg=None, is_real=True, clip=True):
     r"""Restore image using Wiener–Hunt deconvolution.
 
@@ -21,8 +59,9 @@ def wiener(image, psf, balance, reg=None, is_real=True, clip=True):
        Point spread function (PSF). Assumed to be the impulse
        response (input image space) if the data type is real, or the
        transfer function (Fourier or frequency space) if the data type is
-       complex. There is no constraint on the shape of the impulse
-       response. The transfer function though must be of shape
+       complex. Complex-valued impulse responses are not supported.
+       There is no constraint on the shape of the impulse response. The
+       transfer function though must be of shape
        `(N1, N2, ..., ND // 2 + 1)` if `is_real is True` (see :func:`numpy.fft.rfftn`),
        or `(N1, N2, ..., ND)` otherwise.
     balance : float
@@ -113,17 +152,12 @@ def wiener(image, psf, balance, reg=None, is_real=True, clip=True):
     """
     if reg is None:
         reg, _ = uft.laplacian(image.ndim, image.shape, is_real=is_real)
-    if not np.iscomplexobj(reg):
-        reg = uft.ir2tf(reg, image.shape, is_real=is_real)
     float_type = _supported_float_type(image.dtype)
     image = image.astype(float_type, copy=False)
-    psf = psf.real.astype(float_type, copy=False)
-    reg = reg.real.astype(float_type, copy=False)
 
-    if psf.shape != reg.shape:
-        trans_func = uft.ir2tf(psf, image.shape, is_real=is_real)
-    else:
-        trans_func = psf
+    tf_kwargs = dict(image_shape=image.shape, float_type=float_type, is_real=is_real)
+    reg = _as_transfer_function(reg, name='reg', **tf_kwargs)
+    trans_func = _as_transfer_function(psf, name='psf', **tf_kwargs)
 
     wiener_filter = np.conj(trans_func) / (
         np.abs(trans_func) ** 2 + balance * np.abs(reg) ** 2
@@ -131,7 +165,7 @@ def wiener(image, psf, balance, reg=None, is_real=True, clip=True):
     if is_real:
         deconv = uft.uirfftn(wiener_filter * uft.urfftn(image), shape=image.shape)
     else:
-        deconv = uft.uifftn(wiener_filter * uft.ufftn(image))
+        deconv = uft.uifftn(wiener_filter * uft.ufftn(image)).real
 
     if clip:
         deconv[deconv > 1] = 1
@@ -158,7 +192,9 @@ def unsupervised_wiener(
         The impulse response (input image's space) or the transfer
         function (Fourier space). Both are accepted. The transfer
         function is automatically recognized as being complex
-        (``np.iscomplexobj(psf)``).
+        (``np.iscomplexobj(psf)``). Complex-valued impulse responses are
+        not supported. See ``wiener`` for the required shape of the transfer
+        function.
     reg : ndarray, optional
         The regularisation operator. The Laplacian by default. It can
         be an impulse response or a transfer function, as for the psf.
@@ -184,6 +220,10 @@ def unsupervised_wiener(
            mean. It has no influence on the algorithm execution and is
            only for inspection.
 
+    is_real : bool, optional
+        True by default. Specify if `psf` and `reg` are provided over just half
+        the frequency space. Applies only if `psf` and/or `reg` are provided as
+        transfer functions.
     clip : bool, optional
         True by default. If true, pixel values of the result above 1 or
         under -1 are thresholded for skimage pipeline compatibility.
@@ -249,17 +289,12 @@ def unsupervised_wiener(
 
     if reg is None:
         reg, _ = uft.laplacian(image.ndim, image.shape, is_real=is_real)
-    if not np.iscomplexobj(reg):
-        reg = uft.ir2tf(reg, image.shape, is_real=is_real)
     float_type = _supported_float_type(image.dtype)
     image = image.astype(float_type, copy=False)
-    psf = psf.real.astype(float_type, copy=False)
-    reg = reg.real.astype(float_type, copy=False)
 
-    if psf.shape != reg.shape:
-        trans_fct = uft.ir2tf(psf, image.shape, is_real=is_real)
-    else:
-        trans_fct = psf
+    tf_kwargs = dict(image_shape=image.shape, float_type=float_type, is_real=is_real)
+    reg = _as_transfer_function(reg, name='reg', **tf_kwargs)
+    trans_fct = _as_transfer_function(psf, name='psf', **tf_kwargs)
 
     # The mean of the object
     x_postmean = np.zeros(trans_fct.shape, dtype=float_type)
@@ -347,7 +382,7 @@ def unsupervised_wiener(
     if is_real:
         x_postmean = uft.uirfft2(x_postmean, shape=image.shape)
     else:
-        x_postmean = uft.uifft2(x_postmean)
+        x_postmean = uft.uifft2(x_postmean).real
 
     if clip:
         x_postmean[x_postmean > 1] = 1
