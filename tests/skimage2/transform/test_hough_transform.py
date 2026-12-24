@@ -134,7 +134,7 @@ def _check_seeded_probabilistic_hough_lines(
     # to identification of part-lines (where the identified line is close to,
     # but not exactly matching the real line).
     seed_gen = np.random.default_rng(seed)  # RNG for generating seeds.
-    for rng_seed in seed_gen.integers(np.iinfo(int).max, size=n_batches):
+    for rng_seed in seed_gen.integers(np.iinfo(np.int64).max, size=n_batches):
         # Start new RNG at (randomly generated) seed.
         # Enforce shorter gap
         assert _sorted_probabilistic_hough_line(img, rng=rng_seed, **kwargs) == expected
