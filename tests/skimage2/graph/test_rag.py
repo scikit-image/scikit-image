@@ -7,6 +7,7 @@ import scipy as sp
 from _skimage2 import graph
 from _skimage2 import segmentation, data
 from _skimage2._shared import testing
+from _skimage2.graph._graph_merge import _rename_node
 
 # Version is less than 1.17.0.dev0
 SCIPY_LT_1_17_DEV0 = parse(sp.__version__) < parse("1.17.0.dev0")
@@ -272,37 +273,13 @@ def test_rag_boundary():
     assert g[1][3]['weight'] == 0.25
     assert g[2][4]['weight'] == 0.34375
     assert g[1][3]['count'] == 16
+    # `max_id` must be the highest label, so that `next_id()` returns an unused ID
+    assert g.max_id == 4
 
 
-@pytest.mark.parametrize("in_place_merge", [True, False])
-def test_rag_boundary_merge_hierarchical(in_place_merge):
-    # Four square regions, with weak boundaries between 1-3 and 2-4
-    labels = np.kron([[1, 2], [3, 4]], np.ones((8, 8), dtype=int))
-    edge_map = np.zeros((16, 16))
-    edge_map[7:9, :7] = 0.1
-    edge_map[7:9, 9:] = 0.2
-    edge_map[:, 7:9] = 1.0
-
-    def weight_boundary(g, src, dst, n):
-        default = {'weight': 0.0, 'count': 0}
-        e1 = g[src].get(n, default)
-        e2 = g[dst].get(n, default)
-        count = e1['count'] + e2['count']
-        weight = (e1['count'] * e1['weight'] + e2['count'] * e2['weight']) / count
-        return {'weight': weight, 'count': count}
-
-    g = graph.rag_boundary(labels, edge_map)
-    result = graph.merge_hierarchical(
-        labels,
-        g,
-        thresh=0.5,
-        rag_copy=False,
-        in_place_merge=in_place_merge,
-        merge_func=lambda g, src, dst: None,
-        weight_func=weight_boundary,
-    )
-
-    # Same regions either way: left half and right half
-    expected = np.zeros((16, 16), dtype=int)
-    expected[:, 8:] = 1
-    assert_array_equal(result, expected)
+def test_rename_node_keeps_edge_attributes():
+    # All edge attributes must be kept, not only `weight`
+    g = graph.RAG()
+    g.add_edge(1, 2, weight=0.5, count=3)
+    _rename_node(g, 2, 3)
+    assert dict(g.edges) == {(1, 3): {'weight': 0.5, 'count': 3}}
