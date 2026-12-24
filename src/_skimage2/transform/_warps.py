@@ -1,3 +1,5 @@
+import numbers
+
 import numpy as np
 from scipy import ndimage as ndi
 
@@ -5,6 +7,7 @@ from ._geometric import SimilarityTransform, AffineTransform, ProjectiveTransfor
 from ._warps_cy import _warp_fast
 from ..measure import block_reduce
 
+from _skimage2._shared._warnings import warn_external
 from _skimage2._shared.utils import (
     get_bound_method_class,
     safe_as_int,
@@ -342,6 +345,46 @@ def rescale(
     )
 
 
+def _check_angle(angle):
+    """Check `angle` to `rotate` is plausibly in radians.
+
+    Parameters
+    ----------
+    angle : float or int
+        Rotation angle, that should be in radians.
+
+    Returns
+    -------
+    angle : float or int
+        `angle` unchanged, or converted to Python float.
+
+    Raises
+    ------
+    TypeError
+        If `angle` is an integer type having value other than 0.
+    """
+    if angle == 0:
+        return angle
+    suggest = ' For an angle in degrees, convert with `np.deg2rad(angle)`.'
+    if isinstance(angle, (numbers.Integral, np.integer, np.bool_)):
+        raise TypeError(
+            f'`angle` must be a float in radians, but is the integer {angle!r}.'
+            + suggest
+        )
+    angle = float(angle)
+    if angle.is_integer():
+        warn_external(
+            f'`angle` is {angle!r}, a whole number; `angle` should be in '
+            'radians.' + suggest
+        )
+    if abs(angle) > 2 * np.pi:
+        warn_external(
+            f'`angle` is {angle!r}, with absolute value greater than 2π; '
+            '`angle` should be in radians.' + suggest
+        )
+    return angle
+
+
 def rotate(
     image,
     angle,
@@ -353,14 +396,17 @@ def rotate(
     clip=True,
     preserve_range=False,
 ):
-    """Rotate image by a certain angle around its center.
+    """Rotate `image` counter-clockwise around its center by `angle` radians.
 
     Parameters
     ----------
     image : ndarray
         Input image.
     angle : float
-        Rotation angle in degrees in counter-clockwise direction.
+        Rotation angle in radians, in counter-clockwise direction.  Must be
+        a float, unless it is exactly 0.  Gives a warning if `angle` is a
+        whole number, or if its absolute value is greater than ``2 * np.pi``,
+        because these suggest an angle in degrees.
     resize : bool, optional
         Determine whether the shape of the output image will be automatically
         calculated, so the complete rotated image exactly fits. Default is
@@ -408,17 +454,19 @@ def rotate(
 
     Examples
     --------
+    >>> import numpy as np
     >>> from _skimage2 import data
     >>> from _skimage2.transform import rotate
     >>> image = data.camera()
-    >>> rotate(image, 2).shape
+    >>> rotate(image, np.deg2rad(2)).shape
     (512, 512)
-    >>> rotate(image, 2, resize=True).shape
+    >>> rotate(image, np.deg2rad(2), resize=True).shape
     (530, 530)
-    >>> rotate(image, 90, resize=True).shape
+    >>> rotate(image, np.pi / 2, resize=True).shape
     (512, 512)
 
     """
+    angle = _check_angle(angle)
 
     rows, cols = image.shape[0], image.shape[1]
 
@@ -431,7 +479,7 @@ def rotate(
     else:
         center = np.asarray(center)
     tform1 = SimilarityTransform(translation=center)
-    tform2 = SimilarityTransform(rotation=np.deg2rad(angle))
+    tform2 = SimilarityTransform(rotation=angle)
     tform3 = SimilarityTransform(translation=-center)
     tform = tform3 + tform2 + tform1
 

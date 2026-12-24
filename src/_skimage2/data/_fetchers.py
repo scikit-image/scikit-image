@@ -490,7 +490,7 @@ def brick():
     >>> brick_orig = imread('Bricks25_col.jpg')
     >>> brick = warp(brick_orig, H)
     >>> brick = rescale(brick[:1024, :1024], (0.5, 0.5, 1))
-    >>> brick = rotate(brick, -90)
+    >>> brick = rotate(brick, -np.pi / 2)
     >>> imwrite('brick.png', img_as_ubyte(rgb2gray(brick)))
     """
     return _load("data/brick.png", as_gray=True)
