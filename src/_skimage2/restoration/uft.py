@@ -309,39 +309,64 @@ def uirfft2(inarray, shape=None):
     return uirfftn(inarray, 2, shape=shape)
 
 
-def image_quad_norm(inarray):
+def image_quad_norm(inarray, *, shape=None):
     """Return the quadratic norm of images in Fourier space.
-
-    This function detects whether the input image satisfies the
-    Hermitian property.
 
     Parameters
     ----------
     inarray : ndarray
-        Input image. The image data should reside in the final two
-        axes.
+        Input image in Fourier space, as returned by, e.g., ``ufft2`` (full
+        spectrum) or ``urfft2`` (half spectrum). The image data should reside
+        in the final two axes.
+    shape : tuple of int, optional
+        Shape of the image in direct space. It determines whether `inarray` is
+        a full or a half spectrum. If not given, `inarray` is assumed to be a
+        full spectrum if its final two axes have equal length, and otherwise
+        the half spectrum of an image with an odd number of columns.
 
     Returns
     -------
     norm : float
         The quadratic norm of ``inarray``.
 
+    Raises
+    ------
+    ValueError
+        If `inarray` is neither a full nor a half spectrum of an image with the
+        given `shape`.
+
     Examples
     --------
     >>> from _skimage2.restoration.uft import ufft2, urfft2
-    >>> input = np.ones((5, 5))
-    >>> image_quad_norm(ufft2(input)) == np.sum(np.abs(input)**2)
-    True
-    >>> image_quad_norm(ufft2(input)) == image_quad_norm(urfft2(input))
+    >>> input = np.ones((5, 8))
+    >>> full = image_quad_norm(ufft2(input), shape=input.shape)
+    >>> half = image_quad_norm(urfft2(input), shape=input.shape)
+    >>> np.allclose([full, half], np.sum(np.abs(input) ** 2))
     True
     """
-    # If there is a Hermitian symmetry
-    if inarray.shape[-1] != inarray.shape[-2]:
-        return 2 * np.sum(np.sum(np.abs(inarray) ** 2, axis=-1), axis=-1) - np.sum(
-            np.abs(inarray[..., 0]) ** 2, axis=-1
-        )
+    n_cols = inarray.shape[-1]
+    if shape is None:
+        is_half = n_cols != inarray.shape[-2]
+        has_nyquist = False
+    elif n_cols == shape[-1]:
+        is_half = False
+    elif n_cols == shape[-1] // 2 + 1:
+        is_half = True
+        has_nyquist = shape[-1] % 2 == 0
     else:
-        return np.sum(np.sum(np.abs(inarray) ** 2, axis=-1), axis=-1)
+        raise ValueError(
+            f"`inarray` with shape {inarray.shape} is not a full or half "
+            f"spectrum of an image with shape {tuple(shape)}"
+        )
+
+    power = np.sum(np.abs(inarray) ** 2, axis=-2)
+    norm = np.sum(power, axis=-1)
+    if is_half:
+        # The zero and Nyquist frequencies have no conjugate counterpart
+        norm = 2 * norm - power[..., 0]
+        if has_nyquist:
+            norm = norm - power[..., -1]
+    return norm
 
 
 def ir2tf(imp_resp, shape, dim=None, is_real=True):
