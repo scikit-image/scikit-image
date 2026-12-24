@@ -49,11 +49,9 @@ def test_probabilistic_hough():
         img[100 - i, i] = 100
         img[i, i] = 100
 
-    _check_seeded_probabilistic_hough_lines(
-        seed=1964,
-        n_batches=50,
+    _check_probabilistic_hough_runs(
+        img,
         expected=[[(25, 25), (74, 74)], [(25, 75), (74, 26)]],
-        img=img,
         threshold=10,
         line_gap=1,
         line_length=10,
@@ -104,40 +102,38 @@ def _sorted_probabilistic_hough_line(*args, **kwargs):
     )
 
 
-def _check_seeded_probabilistic_hough_lines(
-    *, seed, n_batches, expected, img, **kwargs
-):
-    r"""Check that seeded random lines are equivalent to those in `expected`
+def _check_probabilistic_hough_runs(img, expected, *, n_runs=200, seed=1964, **kwargs):
+    r"""Check `probabilistic_hough_line` over many random point orders.
 
-    Create multiple (`n_batches`), but predictable, batches of random lines and
-    check that each matches the lines in `expected`.
+    The order in which points are selected sometimes leads to lines that are cut
+    short or split. Hence, allow for a small fraction of inexact results, but
+    never for detected pixels outside the true lines.
 
     Parameters
     ----------
-    seed : int
-        Initial seed for to generate seed RNG
-    n_batches : int
-        Number of calls to `_sorted_probabilistic_hough_line` (and therefore
-        `probablistic_hough_line`), to generate a new set of lines.
-    expected : list
-        Expected (and sorted) lines from each call to
-        `_sorted_probabilistic_hough_line`.
     img : array
-        Image as input to `_sorted_probabilistic_hough_line` (and therefore
-        `probablistic_hough_line`),
+        Input image, in which all nonzero pixels belong to lines.
+    expected : list
+        Sorted lines in `img`.
+    n_runs : int
+        Number of calls to `probabilistic_hough_line`.
+    seed : int
+        Seed for the generator shared by all runs.
     \*\*kwargs : dict
-        Keyword arguments passed to `_sorted_probabilistic_hough_line`
-        (and therefore `probablistic_hough_line`),
+        Keyword arguments passed to `probabilistic_hough_line`.
     """
-    # Seed because of occasional errors from shorter lines. These happen
-    # because of the random order of point selection that sometimes leads
-    # to identification of part-lines (where the identified line is close to,
-    # but not exactly matching the real line).
-    seed_gen = np.random.default_rng(seed)  # RNG for generating seeds.
-    for rng_seed in seed_gen.integers(np.iinfo(np.int64).max, size=n_batches):
-        # Start new RNG at (randomly generated) seed.
-        # Enforce shorter gap
-        assert _sorted_probabilistic_hough_line(img, rng=rng_seed, **kwargs) == expected
+    rng = np.random.default_rng(seed)
+    n_exact = 0
+    recalls = []
+    for _ in range(n_runs):
+        lines = _sorted_probabilistic_hough_line(img, rng=rng, **kwargs)
+        precision, recall = _score_lines(lines, img)
+        assert precision == 1
+        assert recall >= 0.8
+        recalls.append(recall)
+        n_exact += lines == expected
+    assert np.mean(recalls) >= 0.99
+    assert n_exact / n_runs >= 0.8
 
 
 def test_probabilistic_hough_examples():
@@ -175,11 +171,9 @@ def test_probabilistic_hough_examples():
         [(offset, offset), (back_off, back_off)],
         [(offset, back_off), (back_off, offset)],
     ]
-    _check_seeded_probabilistic_hough_lines(
-        seed=1964,
-        n_batches=10,
+    _check_probabilistic_hough_runs(
+        more,
         expected=[y_line, x_line] + diags,
-        img=more,
         line_gap=2,
         line_length=L - 1,
     )
@@ -256,13 +250,17 @@ def precision_recall(lines, shape, threshold, rng=None):
     out_lines = transform.probabilistic_hough_line(
         out_img, threshold=threshold, line_gap=2, line_length=50, rng=rng
     )
-    detected_img = write_lines(out_lines, shape)
-    out_tf, detected_tf = [img.astype(bool) for img in (out_img, detected_img)]
-    tp = np.sum(detected_tf & out_tf)
-    fp = np.sum(detected_tf & ~out_tf)
-    denom = tp + fp  # Can be 0
-    precision = tp / denom if denom else 0.0
-    recall = tp / np.sum(out_img)
+    return _score_lines(out_lines, out_img)
+
+
+def _score_lines(lines, img):
+    """Calculate pixel-wise precision and recall of `lines`, given true lines in `img`."""
+    true = img.astype(bool)
+    detected = write_lines(lines, img.shape).astype(bool)
+    tp = np.sum(detected & true)
+    n_detected = np.sum(detected)  # Can be 0
+    precision = tp / n_detected if n_detected else 0.0
+    recall = tp / np.sum(true)
     return precision, recall
 
 
