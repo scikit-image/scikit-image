@@ -4,8 +4,8 @@ from _skimage2._shared._geometry import polygon_clip
 from _skimage2._shared.version_requirements import require
 from _skimage2._shared.compat import NP_COPY_IF_NEEDED
 from ._draw import (
+    _bresenham_nd,
     _coords_inside_image,
-    _line,
     _line_aa,
     _polygon,
     _ellipse_perimeter,
@@ -216,14 +216,14 @@ def disk(center, radius, *, shape=None):
 
 
 @require("matplotlib", version=">=3.3")
-def polygon_perimeter(r, c, shape=None, clip=False):
+def polygon_perimeter(r, c, shape=None, clip=False, *, order_independent=True):
     """Generate polygon perimeter coordinates.
 
     Parameters
     ----------
-    r : (N,) ndarray
+    r : ndarray of shape (N,)
         Row coordinates of vertices of polygon.
-    c : (N,) ndarray
+    c : ndarray of shape (N,)
         Column coordinates of vertices of polygon.
     shape : tuple, optional
         Image shape which is used to determine maximum extents of output pixel
@@ -235,6 +235,14 @@ def polygon_perimeter(r, c, shape=None, clip=False):
         Whether to clip the polygon to the provided shape.  If this is set
         to True, the drawn figure will always be a closed polygon with all
         edges visible.
+    order_independent : bool, optional
+        If True (default), the pixels of an edge do not depend on which of its
+        two vertices comes first, so listing the vertices in reverse order
+        gives the same pixels. (With ``clip=True``, the clipping can still
+        depend on the order.) If False, each edge is computed by walking from
+        one vertex to the next in the order given. Where the exact edge passes
+        halfway between two pixels, the choice then depends on the direction of
+        the walk. See `line`.
 
     Returns
     -------
@@ -259,8 +267,8 @@ def polygon_perimeter(r, c, shape=None, clip=False):
            [1, 0, 0, 0, 0, 0, 0, 0, 0, 1],
            [1, 0, 0, 0, 0, 0, 0, 0, 0, 1],
            [1, 0, 0, 0, 0, 0, 0, 0, 0, 1],
-           [0, 1, 1, 0, 0, 0, 0, 0, 0, 1],
-           [0, 0, 0, 1, 0, 0, 0, 1, 1, 0],
+           [0, 1, 0, 0, 0, 0, 0, 0, 0, 1],
+           [0, 0, 1, 1, 0, 0, 0, 1, 1, 0],
            [0, 0, 0, 0, 1, 1, 1, 0, 0, 0]], dtype=uint8)
 
     """
@@ -281,7 +289,9 @@ def polygon_perimeter(r, c, shape=None, clip=False):
     # Construct line segments
     rr, cc = [], []
     for i in range(len(r) - 1):
-        line_r, line_c = line(r[i], c[i], r[i + 1], c[i + 1])
+        line_r, line_c = line(
+            (r[i], c[i]), (r[i + 1], c[i + 1]), order_independent=order_independent
+        )
         rr.extend(line_r)
         cc.extend(line_c)
 
@@ -316,7 +326,7 @@ def set_color(image, coords, color, alpha=1):
     --------
     >>> from _skimage2.draw import line, set_color
     >>> img = np.zeros((10, 10), dtype=np.uint8)
-    >>> rr, cc = line(1, 1, 20, 20)
+    >>> rr, cc = line((1, 1), (20, 20))
     >>> set_color(img, (rr, cc), 1)
     >>> img
     array([[0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
@@ -359,64 +369,211 @@ def set_color(image, coords, color, alpha=1):
     image[rr, cc] = vals + color
 
 
-def line(r0, c0, r1, c1):
-    """Generate line pixel coordinates.
+_LINE_METHODS = ('bresenham', 'dda')
+
+
+def _as_coordinate(values, name, *, whole=True, hint=''):
+    """Check `values` is a 1-D, finite coordinate; return it as an array.
+
+    If `whole` is True, the values must be whole numbers, and are returned with
+    dtype intp; otherwise they are returned as float. `hint` is appended to
+    the error message for values that are not whole numbers.
+    """
+    arr = np.asarray(values)
+    if arr.ndim != 1:
+        raise ValueError(f'`{name}` must be a 1-D sequence of coordinates')
+    kind = arr.dtype.kind  # 'i', 'u': integers; 'f': floats.
+    if kind in 'iu':
+        return arr.astype(np.intp if whole else float)
+    if kind != 'f':
+        raise TypeError(f'`{name}` must contain integers or floats')
+    if not np.all(np.isfinite(arr)):
+        raise ValueError(f'`{name}` must contain finite values')
+    if whole and not np.all(arr == np.round(arr)):
+        raise ValueError(
+            f'`{name}` must contain whole numbers; got {arr.tolist()}.{hint}'
+        )
+    return arr.astype(np.intp if whole else float)
+
+
+def _dda_line(start, stop):
+    """Pixels from `start` to `stop`, both included, as an (N, M) intp array.
+
+    Samples the segment once per step along the major axis, and rounds each
+    sample half up, with ``floor(x + 0.5)``. Unlike rounding half to even, this
+    never puts two consecutive samples two pixels apart, and (apart from
+    floating-point error) gives the same result after a whole-number shift.
+
+    Each sample is ``start + (k * delta) / n_steps``, with one division, so
+    that a sample that is exactly halfway between two integers comes out
+    exactly halfway. In contrast, `np.linspace` first calculates the step size,
+    ``delta / n_steps``, and multiplies by that. The step size is often not
+    exact as a float, and multiplying spreads its error, so a sample can miss
+    an exact half (see ``test_dda_exact_half_on_long_line``).
+    """
+    n_steps = int(np.ceil(np.max(np.abs(stop - start))))
+    k = np.arange(n_steps + 1)[:, np.newaxis]
+    # `max` avoids dividing by zero when `start` equals `stop`.
+    samples = start + (k * (stop - start)) / max(n_steps, 1)
+    samples[-1] = stop  # The calculation above can miss, by rounding error.
+    return np.floor(samples.T + 0.5).astype(np.intp)
+
+
+def line(start, stop, *, method='bresenham', endpoint=True, order_independent=True):
+    """Return pixel coordinates of a line segment, in any number of dimensions.
 
     Parameters
     ----------
-    r0, c0 : int
-        Starting position (row, column).
-    r1, c1 : int
-        End position (row, column).
+    start, stop : array-like of shape (N,)
+        Coordinates of the two ends of the line in N dimensions, one value per
+        axis. For ``method='bresenham'`` these must be whole numbers.
+    method : {'bresenham', 'dda'}, optional
+        The method to identify pixels in the line.
+
+        ``'bresenham'`` (default)
+            Bresenham's algorithm, generalized to N dimensions. It uses exact
+            integer arithmetic: the axis with the furthest to travel (the major
+            axis) advances one pixel at each step, and each other axis
+            advances when the exact line has moved half a pixel or more past
+            the last pixel drawn on that axis.
+        ``'dda'``
+            A digital differential analyzer: sample the segment at equally
+            spaced points, one per pixel along the major axis, and round each
+            coordinate to the nearest integer, with halves rounded up.
+            Coordinates need not be whole numbers.
+
+        The two methods can choose different pixels where the exact line
+        passes halfway between two pixels on any axis.
+    endpoint : bool, optional
+        If True (default), include the pixel at `stop`. If False, leave it out,
+        so that consecutive segments of a multi-point path do not repeat the
+        shared pixel. The pixel at `start` is always included.
+    order_independent : bool, optional
+        If True (default), the pixels chosen do not depend on which end you
+        give as `start`: swapping `start` and `stop` gives the same pixels, in
+        reverse order. If False, the line is computed by walking from `start`.
+        For ``method='bresenham'``, where the exact line passes halfway between
+        two pixels, the choice then depends on the direction of the walk. For
+        ``method='dda'``, the direction can matter only through floating-point
+        rounding, where the exact line passes halfway between two pixels.
 
     Returns
     -------
-    rr, cc : ndarray of shape (N,) and dtype int
-        Indices of pixels that belong to the line.
-        May be used to directly index into an array, e.g.
-        ``img[rr, cc] = 1``.
+    coords : tuple of ndarray
+        N integer arrays, one per axis, holding the coordinates of the pixels
+        on the line, ordered from `start` to `stop`. Use them to index an array
+        directly, as in ``img[coords] = 1``.
+
+    See Also
+    --------
+    line_aa : Anti-aliased line for 2-D images.
 
     Notes
     -----
-    Anti-aliased line generator is available with `line_aa`.
+    With ``order_independent=True``, the line is computed from whichever end
+    comes first in lexicographic order (compare the first coordinates, then
+    the second, and so on); the identified pixels are then returned in the
+    order from `start` to `stop`.
+
+    For both methods, consecutive pixels are neighbors (they differ by at
+    most one on each axis), and translating the line (moving both ends by the
+    same whole number of pixels) does not change its shape, apart from the
+    effects of floating-point rounding for ``method='dda'``. The line has
+    ``ceil(max(abs(stop - start))) + 1`` pixels, or one fewer with
+    ``endpoint=False``.
+
+    With ``method='dda'`` and ends that are not whole numbers, consecutive
+    pixels can be the same: the steps are then shorter than one pixel along
+    the major axis, so two samples can round to the same pixel. For example,
+    ``line((0.6, 0), (2.4, 0), method='dda')`` gives rows 1, 2 and 2.
 
     Examples
     --------
     >>> from _skimage2.draw import line
-    >>> img = np.zeros((10, 10), dtype=np.uint8)
-    >>> rr, cc = line(1, 1, 8, 8)
+    >>> img = np.zeros((5, 10), dtype=np.uint8)
+    >>> rr, cc = line((1, 1), (3, 8))
     >>> img[rr, cc] = 1
     >>> img
     array([[0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
-           [0, 1, 0, 0, 0, 0, 0, 0, 0, 0],
-           [0, 0, 1, 0, 0, 0, 0, 0, 0, 0],
-           [0, 0, 0, 1, 0, 0, 0, 0, 0, 0],
-           [0, 0, 0, 0, 1, 0, 0, 0, 0, 0],
-           [0, 0, 0, 0, 0, 1, 0, 0, 0, 0],
-           [0, 0, 0, 0, 0, 0, 1, 0, 0, 0],
-           [0, 0, 0, 0, 0, 0, 0, 1, 0, 0],
-           [0, 0, 0, 0, 0, 0, 0, 0, 1, 0],
+           [0, 1, 1, 0, 0, 0, 0, 0, 0, 0],
+           [0, 0, 0, 1, 1, 1, 1, 0, 0, 0],
+           [0, 0, 0, 0, 0, 0, 0, 1, 1, 0],
            [0, 0, 0, 0, 0, 0, 0, 0, 0, 0]], dtype=uint8)
+
+    Swapping the ends gives the same pixels, in reverse order:
+
+    >>> line((3, 8), (1, 1))
+    (array([3, 3, 2, 2, 2, 2, 1, 1]), array([8, 7, 6, 5, 4, 3, 2, 1]))
+
+    Lines work in any number of dimensions:
+
+    >>> line((0, 0, 0), (2, 4, 1))
+    (array([0, 1, 1, 2, 2]), array([0, 1, 2, 3, 4]), array([0, 0, 1, 1, 1]))
+
+    Use ``method='dda'`` for ends that are not whole numbers, and
+    ``endpoint=False`` to leave out the pixel at `stop`:
+
+    >>> line((1, 1), (5, 2.5), method='dda', endpoint=False)
+    (array([1, 2, 3, 4]), array([1, 1, 2, 2]))
     """
-    return _line(r0, c0, r1, c1)
+    if method not in _LINE_METHODS:
+        raise ValueError(f'`method` must be one of {_LINE_METHODS}; got {method!r}')
+    is_bresenham = method == 'bresenham'
+    hint = " Use method='dda' for coordinates that are not whole numbers."
+    start = _as_coordinate(start, 'start', whole=is_bresenham, hint=hint)
+    stop = _as_coordinate(stop, 'stop', whole=is_bresenham, hint=hint)
+    if start.shape != stop.shape:
+        raise ValueError(
+            '`start` and `stop` must have the same number of coordinates; '
+            f'got {start.size} and {stop.size}'
+        )
+    if start.size == 0:
+        raise ValueError('`start` and `stop` must have at least one coordinate')
+
+    # Compute from the lexicographically first end.
+    swap = order_independent and stop.tolist() < start.tolist()
+    first, last = (stop, start) if swap else (start, stop)
+    if is_bresenham:
+        coords = _bresenham_nd(first, last)
+    else:
+        coords = _dda_line(first, last)
+    # Always return points in order specified by start, stop.
+    if swap:
+        coords = coords[:, ::-1]
+    if not endpoint:
+        coords = coords[:, :-1]
+    return tuple(coords)
 
 
-def line_aa(r0, c0, r1, c1):
-    """Generate anti-aliased line pixel coordinates.
+def line_aa(start, stop):
+    """Generate anti-aliased line pixel coordinates, for a 2-D image.
+
+    An anti-aliased line can cover a pixel in part. The returned `val` array
+    gives the approximate fraction of each pixel that the line covers.
 
     Parameters
     ----------
-    r0, c0 : int
-        Starting position (row, column).
-    r1, c1 : int
-        End position (row, column).
+    start : array-like of shape (2,)
+        (row, column) coordinates of the start of the line. These must be
+        whole numbers.
+    stop : array-like of shape (2,)
+        (row, column) coordinates of the end of the line. These must be
+        whole numbers. The returned line always includes `stop`.
 
     Returns
     -------
-    rr, cc : ndarray of shape (N,) and dtype int
-        Indices of pixels (`rr`, `cc`) where ``img[rr, cc] == val``.
-    val : ndarray of shape (N,) and dtype float
-        Intensity values (`val`) where ``img[rr, cc] == val``.
+    rr : ndarray of shape (K,) and dtype int
+        Row coordinates of the K pixels that the line covers, fully or partly.
+    cc : ndarray of shape (K,) and dtype int
+        Column coordinates of the same pixels.
+    val : ndarray of shape (K,) and dtype float
+        Approximate fraction of each pixel that the line covers, from 0 to 1,
+        calculated as 1 minus the distance from the pixel's center to the exact
+        line. Use ``img[rr, cc] = val`` to draw the line.
+
+    See Also
+    --------
+    line : Line without anti-aliasing, in any number of dimensions.
 
     References
     ----------
@@ -427,7 +584,7 @@ def line_aa(r0, c0, r1, c1):
     --------
     >>> from _skimage2.draw import line_aa
     >>> img = np.zeros((10, 10), dtype=np.uint8)
-    >>> rr, cc, val = line_aa(1, 1, 8, 8)
+    >>> rr, cc, val = line_aa((1, 1), (8, 8))
     >>> img[rr, cc] = val * 255
     >>> img
     array([[  0,   0,   0,   0,   0,   0,   0,   0,   0,   0],
@@ -441,6 +598,14 @@ def line_aa(r0, c0, r1, c1):
            [  0,   0,   0,   0,   0,   0,   0,  74, 255,   0],
            [  0,   0,   0,   0,   0,   0,   0,   0,   0,   0]], dtype=uint8)
     """
+    start = _as_coordinate(start, 'start', whole=True)
+    stop = _as_coordinate(stop, 'stop', whole=True)
+    if start.size != 2 or stop.size != 2:
+        raise ValueError(
+            '`start` and `stop` must each hold two coordinates (row, column); '
+            f'got {start.size} and {stop.size}'
+        )
+    (r0, c0), (r1, c1) = start, stop
     return _line_aa(r0, c0, r1, c1)
 
 

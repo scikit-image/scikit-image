@@ -11,7 +11,7 @@ from _skimage2.draw import circle_perimeter, ellipse_perimeter, line
 def test_hough_line():
     # Generate a test image
     img = np.zeros((100, 150), dtype=int)
-    rr, cc = line(60, 130, 80, 10)
+    rr, cc = line((60, 130), (80, 10))
     img[rr, cc] = 1
 
     out, angles, d = transform.hough_line(img)
@@ -348,7 +348,7 @@ def write_lines(lines, img):
 
 def test_hough_line_peaks():
     img = np.zeros((100, 150), dtype=int)
-    rr, cc = line(60, 130, 80, 10)
+    rr, cc = line((60, 130), (80, 10))
     img[rr, cc] = 1
 
     out, angles, d = transform.hough_line(img)
