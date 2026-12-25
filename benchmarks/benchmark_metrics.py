@@ -1,10 +1,12 @@
 import numpy as np
 
-# guard against import of a non-existent metrics module in older skimage
+# Allow ASV to compare against revisions predating skimage2.
 try:
+    from skimage2 import metrics
+except ModuleNotFoundError as error:
+    if error.name != "skimage2":
+        raise
     from skimage import metrics
-except ImportError:
-    pass
 
 
 class SetMetricsSuite:
