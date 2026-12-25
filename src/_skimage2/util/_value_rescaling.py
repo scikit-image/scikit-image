@@ -47,8 +47,11 @@ def rescale_minmax(image):
     dtype = _supported_float_type(image.dtype, allow_complex=False)
     out = image.astype(dtype)
 
-    lower = out.min()
-    higher = out.max()
+    if hasattr(np, "minmax"):
+        lower, higher = np.minmax(out)
+    else:  # NumPy < 2.6
+        lower = out.min()
+        higher = out.max()
 
     # Deal with unexpected or invalid `lower` and `higher` early
     if np.isnan(lower) or np.isnan(higher):
