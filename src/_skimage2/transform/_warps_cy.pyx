@@ -12,7 +12,7 @@ from _skimage2._shared.fused_numerics cimport np_floats
 
 cnp.import_array()
 
-cdef inline void _transform_metric(np_floats x, np_floats y, np_floats* H,
+cdef inline void _transform_metric(np_floats x, np_floats y, const np_floats* H,
                                    np_floats *x_, np_floats *y_) noexcept nogil:
     """Apply a metric transformation to a coordinate.
 
@@ -30,7 +30,7 @@ cdef inline void _transform_metric(np_floats x, np_floats y, np_floats* H,
     y_[0] = H[4] * y + H[5]
 
 
-cdef inline void _transform_affine(np_floats x, np_floats y, np_floats* H,
+cdef inline void _transform_affine(np_floats x, np_floats y, const np_floats* H,
                                    np_floats *x_, np_floats *y_) noexcept nogil:
     """Apply an affine transformation to a coordinate.
 
@@ -48,7 +48,7 @@ cdef inline void _transform_affine(np_floats x, np_floats y, np_floats* H,
     y_[0] = H[3] * x + H[4] * y + H[5]
 
 
-cdef inline void _transform_projective(np_floats x, np_floats y, np_floats* H,
+cdef inline void _transform_projective(np_floats x, np_floats y, const np_floats* H,
                                        np_floats *x_, np_floats *y_) noexcept nogil:
     """Apply a homography to a coordinate.
 
@@ -68,7 +68,8 @@ cdef inline void _transform_projective(np_floats x, np_floats y, np_floats* H,
     y_[0] = (H[3] * x + H[4] * y + H[5]) / z_
 
 
-def _warp_fast(np_floats[:, :] image, np_floats[:, :] H, output_shape=None,
+def _warp_fast(const np_floats[:, :] image, const np_floats[:, :] H,
+               output_shape=None,
                int order=1, mode='constant', np_floats cval=0):
     """Projective transformation (homography).
 
@@ -121,8 +122,8 @@ def _warp_fast(np_floats[:, :] image, np_floats[:, :] H, output_shape=None,
 
     """
 
-    cdef np_floats[:, ::1] img = np.ascontiguousarray(image)
-    cdef np_floats[:, ::1] M = np.ascontiguousarray(H)
+    cdef const np_floats[:, ::1] img = np.ascontiguousarray(image)
+    cdef const np_floats[:, ::1] M = np.ascontiguousarray(H)
 
     if np_floats is cnp.float32_t:
         dtype = np.float32
@@ -149,7 +150,7 @@ def _warp_fast(np_floats[:, :] image, np_floats[:, :] H, output_shape=None,
     cdef Py_ssize_t rows = img.shape[0]
     cdef Py_ssize_t cols = img.shape[1]
 
-    cdef void (*transform_func)(np_floats, np_floats, np_floats*,
+    cdef void (*transform_func)(np_floats, np_floats, const np_floats*,
                                 np_floats*, np_floats*) noexcept nogil
     if M[2, 0] == 0 and M[2, 1] == 0 and M[2, 2] == 1:
         if M[0, 1] == 0 and M[1, 0] == 0:
@@ -159,7 +160,7 @@ def _warp_fast(np_floats[:, :] image, np_floats[:, :] H, output_shape=None,
     else:
         transform_func = _transform_projective
 
-    cdef void (*interp_func)(np_floats*, Py_ssize_t , Py_ssize_t ,
+    cdef void (*interp_func)(const np_floats*, Py_ssize_t , Py_ssize_t ,
                              np_floats, np_floats, char, np_floats,
                              np_floats*) noexcept nogil
     if order == 0:

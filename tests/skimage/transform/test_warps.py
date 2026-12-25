@@ -209,6 +209,15 @@ def test_rotate(dtype):
     assert_array_almost_equal(x90, np.rot90(x))
 
 
+def test_rotate_read_only():
+    img = np.random.rand(20, 20)
+    img_ro = img.copy()
+    img_ro.setflags(write=False)
+    out = rotate(img, 10)
+    out_ro = rotate(img_ro, 10)
+    assert_array_equal(out, out_ro)
+
+
 def test_rotate_resize():
     x = np.zeros((10, 10), dtype=np.float64)
 
