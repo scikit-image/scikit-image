@@ -23,8 +23,8 @@ def wiener(image, psf, balance, reg=None, is_real=True, clip=True):
        transfer function (Fourier or frequency space) if the data type is
        complex. There is no constraint on the shape of the impulse
        response. The transfer function though must be of shape
-       `(N1, N2, ..., ND)` if `is_real is True`,
-       `(N1, N2, ..., ND // 2 + 1)` otherwise (see :func:`numpy.fft.rfftn`).
+       `(N1, N2, ..., ND // 2 + 1)` if `is_real is True` (see :func:`numpy.fft.rfftn`),
+       or `(N1, N2, ..., ND)` otherwise.
     balance : float
        Regularization parameter. Denoted by :math:`\lambda`: in the Notes
        section below, its value lets you balance data adequacy (improving

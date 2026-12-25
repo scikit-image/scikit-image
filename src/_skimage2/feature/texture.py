@@ -19,7 +19,7 @@ def graycomatrix(image, distances, angles, levels=None, symmetric=False, normed=
     grayscale values at a given offset over an image.
 
     .. versionchanged:: 0.19
-               `greymatrix` was renamed to `graymatrix` in 0.19.
+       `greycomatrix` was renamed to `graycomatrix` in 0.19.
 
     Parameters
     ----------
@@ -29,7 +29,11 @@ def graycomatrix(image, distances, angles, levels=None, symmetric=False, normed=
     distances : array_like
         List of pixel pair distance offsets.
     angles : array_like
-        List of pixel pair angles in radians.
+        List of pixel pair angles in radians. For a given distance and angle,
+        the second pixel of each pair is offset from the first by
+        ``round(sin(angle) * distance)`` rows and ``round(cos(angle) *
+        distance)`` columns. Rows increase downwards, so, as the image is
+        usually displayed, angles increase clockwise. See the Examples.
     levels : int, optional
         The input image should contain integers in [0, `levels`-1],
         where levels indicate the number of gray-levels counted
@@ -39,25 +43,26 @@ def graycomatrix(image, distances, angles, levels=None, symmetric=False, normed=
         be preferable to use binning of the input image rather than
         large values for `levels`.
     symmetric : bool, optional
-        If True, the output matrix `P[:, :, d, theta]` is symmetric. This
-        is accomplished by ignoring the order of value pairs, so both
-        (i, j) and (j, i) are accumulated when (i, j) is encountered
-        for a given offset. The default is False.
+        If True, the output matrix `P[:, :, d_idx, theta_idx]` is
+        symmetric. This is accomplished by ignoring the order of value
+        pairs, so both (i, j) and (j, i) are accumulated when (i, j) is
+        encountered for a given offset. The default is False.
     normed : bool, optional
-        If True, normalize each matrix `P[:, :, d, theta]` by dividing
-        by the total number of accumulated co-occurrences for the given
-        offset. The elements of the resulting matrix sum to 1. The
-        default is False.
+        If True, normalize each matrix `P[:, :, d_idx, theta_idx]` by
+        dividing by the total number of accumulated co-occurrences for
+        the given offset. The elements of the resulting matrix sum to 1.
+        The default is False.
 
     Returns
     -------
     P : 4-D ndarray
         The gray-level co-occurrence histogram. The value
-        `P[i,j,d,theta]` is the number of times that gray-level `j`
-        occurs at a distance `d` and at an angle `theta` from
-        gray-level `i`. If `normed` is `False`, the output is of
-        type uint32, otherwise it is float64. The dimensions are:
-        levels x levels x number of distances x number of angles.
+        `P[i, j, d_idx, theta_idx]` is the number of times that
+        gray-level `j` occurs at a distance ``distances[d_idx]`` and at
+        an angle ``angles[theta_idx]`` from gray-level `i`. If `normed`
+        is `False`, the output is of type uint32, otherwise it is
+        float64. The dimensions are: levels x levels x number of
+        distances x number of angles.
 
     References
     ----------
@@ -75,10 +80,18 @@ def graycomatrix(image, distances, angles, levels=None, symmetric=False, normed=
 
     Examples
     --------
-    Compute 4 GLCMs using 1-pixel distance and 4 different angles. For example,
-    an angle of 0 radians refers to the neighboring pixel to the right;
-    pi/4 radians to the top-right diagonal neighbor; pi/2 radians to the pixel
-    above, and so forth.
+    Compute 4 GLCMs using 1-pixel distance and 4 different angles. An angle
+    is measured from the column axis (pointing right) towards the row axis
+    (pointing down), so, as the image is usually displayed, angles increase
+    clockwise:
+
+    - 0 radians: the pixel to the right
+    - pi/4 radians: the pixel below and to the right
+    - pi/2 radians: the pixel below
+    - 3*pi/4 radians: the pixel below and to the left
+
+    Use negative angles for pixels above, for example -pi/2 for the pixel
+    directly above.
 
     >>> image = np.array([[0, 0, 1, 1],
     ...                   [0, 0, 1, 1],
@@ -198,9 +211,10 @@ def graycoprops(P, prop='contrast'):
     P : ndarray
         Input array. `P` is the gray-level co-occurrence histogram
         for which to compute the specified property. The value
-        `P[i,j,d,theta]` is the number of times that gray-level j
-        occurs at a distance d and at an angle theta from
-        gray-level i.
+        `P[i, j, d_idx, theta_idx]` is the number of times that
+        gray-level `j` occurs at a distance ``distances[d_idx]`` and at
+        an angle ``angles[theta_idx]`` from gray-level `i`, where
+        `distances` and `angles` are the inputs to `graycomatrix`.
     prop : {'contrast', 'dissimilarity', 'homogeneity', 'energy', \
             'correlation', 'ASM', 'mean', 'variance', 'std', 'entropy'}, optional
         The property of the GLCM to compute. The default is 'contrast'.

@@ -452,6 +452,8 @@ def rag_boundary(labels, edge_map, connectivity=2):
     rag = RAG()
     rag.add_weighted_edges_from(_edge_generator_from_csr(graph_matrix), weight='weight')
     rag.add_weighted_edges_from(_edge_generator_from_csr(count_matrix), weight='count')
+    # `add_weighted_edges_from` doesn't update `max_id`
+    rag.max_id = max(rag.nodes())
 
     for n in rag.nodes():
         rag.nodes[n].update({'labels': [n]})
