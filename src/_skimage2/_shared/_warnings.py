@@ -164,6 +164,16 @@ def expected_warnings(matching):
             raise ValueError(msg)
 
 
+# `warn_external` skips any packages with these frames. Building at module
+# level saves repeated identical calls to Path(...) each time we call
+# `warn_external`.  The parent folder is `site-packages`, or `src` in an
+# editable install.
+_SKIMAGE_PREFIXES = tuple(
+    str(Path(__file__).parents[2] / name)
+    for name in ('skimage', 'skimage2', '_skimage2')
+)
+
+
 def warn_external(message, *, category=None):
     """Emit warning that points to where user first called public API.
 
@@ -178,14 +188,4 @@ def warn_external(message, *, category=None):
     category : type[Warning]
         The class used in the warning.
     """
-    # Go to Python's `site-packages` or `lib` from an editable install.
-    basedir = Path(__file__).parents[2]
-    warnings.warn(
-        message,
-        category,
-        skip_file_prefixes=(
-            str(basedir / 'skimage'),
-            str(basedir / 'skimage2'),
-            str(basedir / '_skimage2'),
-        ),
-    )
+    warnings.warn(message, category, skip_file_prefixes=_SKIMAGE_PREFIXES)

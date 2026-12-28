@@ -172,9 +172,11 @@ def _inpaint_biharmonic_single_region(
     row_idx_known = row_idx_known[:nnz_rhs]
     data_known = data_known[:nnz_rhs, :]
 
-    # Form sparse matrix of unknown values
+    # Form sparse matrix of unknown values. CSC suits both the column
+    # selection below and `spsolve`, which warns for other formats from
+    # SciPy 2.0.
     sp_shape = (n_mask, out.size)
-    matrix_unknown = sparse.csr_array(
+    matrix_unknown = sparse.csc_array(
         (data_unknown, (row_idx_unknown, col_idx_unknown)), shape=sp_shape
     )
 
