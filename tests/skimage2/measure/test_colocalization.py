@@ -87,6 +87,20 @@ def test_moc():
     img2 = 2 * np.ones((4, 4))
     assert manders_overlap_coeff(img1, img2) == 1
 
+    # uint8 / uint16 should not overflow in square/multiply
+    a_u8 = np.array([[0, 10, 0], [0, 20, 0], [0, 0, 0]], dtype=np.uint8)
+    b_u8 = np.array([[0, 0, 0], [0, 20, 10], [0, 0, 0]], dtype=np.uint8)
+    assert np.isclose(
+        manders_overlap_coeff(a_u8, b_u8),
+        manders_overlap_coeff(a_u8.astype(float), b_u8.astype(float)),
+    )
+    a_u16 = a_u8.astype(np.uint16) * 200
+    b_u16 = b_u8.astype(np.uint16) * 200
+    assert np.isclose(
+        manders_overlap_coeff(a_u16, b_u16),
+        manders_overlap_coeff(a_u16.astype(float), b_u16.astype(float)),
+    )
+
     # test negative values
     img_negativeint = np.where(img1 == 1, -1, img1)
     img_negativefloat = img_negativeint / 2.0

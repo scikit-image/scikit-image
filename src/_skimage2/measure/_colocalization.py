@@ -259,7 +259,10 @@ def manders_overlap_coeff(image0, image1, mask=None):
     if image1.min() < 0:
         raise ValueError("image1 contains negative values")
 
-    denom = (np.sum(np.square(image0)) * (np.sum(np.square(image1)))) ** 0.5
+    image0 = image0.astype(np.float64, copy=False)
+    image1 = image1.astype(np.float64, copy=False)
+
+    denom = (np.sum(np.square(image0)) * np.sum(np.square(image1))) ** 0.5
     return np.sum(np.multiply(image0, image1)) / denom
 
 
