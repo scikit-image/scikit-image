@@ -40,6 +40,26 @@ class TestGLCM:
         )
         np.testing.assert_array_equal(result[:, :, 0, 3], expected4)
 
+    @pytest.mark.parametrize(
+        'angle, offset',
+        [
+            (0, (0, 1)),
+            (np.pi / 4, (1, 1)),
+            (np.pi / 2, (1, 0)),
+            (3 * np.pi / 4, (1, -1)),
+            (np.pi, (0, -1)),
+            (-np.pi / 2, (-1, 0)),
+        ],
+    )
+    def test_angle_directions(self, angle, offset):
+        # `offset` is (row, column), from the first pixel to the second.
+        row, col = offset
+        image = np.zeros((3, 3), dtype=np.uint8)
+        image[1, 1] = 1
+        image[1 + row, 1 + col] = 2
+        P = graycomatrix(image, [1], [angle], levels=3)
+        assert P[1, 2, 0, 0] == 1
+
     def test_output_symmetric_1(self):
         result = graycomatrix(self.image, [1], [np.pi / 2], 4, symmetric=True)
         assert result.shape == (4, 4, 1, 1)

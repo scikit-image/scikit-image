@@ -68,7 +68,10 @@ jobs:
           curl -fsSL -O "https://github.com/ccache/ccache/releases/download/v${CCACHE_VERSION}/${name}.zip"
           set -euo  # Fail below if shasum check of zip archive fails.
           echo "${CCACHE_SHA256}  ${name}.zip" | sha256sum -c -
-          unzip -q "${name}.zip"
+          # Images before 7 December 2026 had `unzip` via Git for Windows.
+          # Images afterwards install later Git for Windows, without `unzip`.
+          # https://github.com/actions/runner-images/issues/15504
+          python -m zipfile -e "${name}.zip" .
           echo "$RUNNER_TEMP\\${name}" >> "$GITHUB_PATH"
 
       - name: Cache ccache

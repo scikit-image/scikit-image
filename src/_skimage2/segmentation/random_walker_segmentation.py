@@ -195,7 +195,9 @@ def _solve_linear_system(lap_sparse, B, tol, mode):
         mode = 'cg_j'
 
     if mode == 'bf':
-        X = spsolve(lap_sparse, B.toarray()).T
+        # `spsolve` warns for formats other than CSC from SciPy 2.0; keep CSR
+        # for the other modes.
+        X = spsolve(lap_sparse.tocsc(), B.toarray()).T
     else:
         maxiter = None
         if mode == 'cg':

@@ -89,7 +89,7 @@ def pil_to_ndarray(image, dtype=None, img_num=None):
             if grayscale:
                 frame = image.convert('L')
             else:
-                if image.format == 'PNG' and 'transparency' in image.info:
+                if image.format == 'PNG' and image.has_transparency_data:
                     frame = image.convert('RGBA')
                 else:
                     frame = image.convert('RGB')
