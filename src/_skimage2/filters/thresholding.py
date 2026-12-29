@@ -137,8 +137,8 @@ def try_all_threshold(image, figsize=(8, 5), verbose=True):
 
     Examples
     --------
-    >>> from _skimage2.data import text
-    >>> fig, ax = try_all_threshold(text(), figsize=(10, 6), verbose=False)
+    >>> from _skimage2.data import fetch_text
+    >>> fig, ax = try_all_threshold(fetch_text(), figsize=(10, 6), verbose=False)
     """
 
     def thresh(func):
@@ -228,13 +228,12 @@ def threshold_local(
 
     Examples
     --------
-    >>> import _skimage2 as ski
-    >>> image = ski.data.camera()[:50, :50]
-    >>> binary_image1 = image > ski.filters.threshold_local(image, 15, 'mean')
+    >>> from _skimage2.data import fetch_camera
+    >>> image = fetch_camera()[:50, :50]
+    >>> binary_image1 = image > threshold_local(image, 15, 'mean')
     >>> func = lambda arr: arr.mean()
-    >>> binary_image2 = image > ski.filters.threshold_local(
-    ...     image, 15, 'generic', param=func
-    ... )
+    >>> binary_image2 = image > threshold_local(image, 15, 'generic',
+    ...                                         param=func)
 
     """
 
@@ -362,9 +361,9 @@ def threshold_otsu(image=None, nbins=256, *, hist=None):
 
     Examples
     --------
-    >>> import _skimage2 as ski
-    >>> image = ski.data.camera()
-    >>> thresh = ski.filters.threshold_otsu(image)
+    >>> from _skimage2.data import fetch_camera
+    >>> image = fetch_camera()
+    >>> thresh = threshold_otsu(image)
     >>> binary = image <= thresh
 
     Notes
@@ -441,9 +440,9 @@ def threshold_yen(image=None, nbins=256, *, hist=None):
 
     Examples
     --------
-    >>> import _skimage2 as ski
-    >>> image = ski.data.camera()
-    >>> thresh = ski.filters.threshold_yen(image)
+    >>> from _skimage2.data import fetch_camera
+    >>> image = fetch_camera()
+    >>> thresh = threshold_yen(image)
     >>> binary = image <= thresh
     """
     counts, bin_centers = _validate_image_histogram(image, hist, nbins)
@@ -520,9 +519,9 @@ def threshold_isodata(image=None, nbins=256, return_all=False, *, hist=None):
 
     Examples
     --------
-    >>> import _skimage2 as ski
-    >>> image = ski.data.coins()
-    >>> thresh = ski.filters.threshold_isodata(image)
+    >>> from _skimage2.data import fetch_coins
+    >>> image = fetch_coins()
+    >>> thresh = threshold_isodata(image)
     >>> binary = image > thresh
     """
     counts, bin_centers = _validate_image_histogram(image, hist, nbins)
@@ -684,9 +683,9 @@ def threshold_li(image, *, tolerance=None, initial_guess=None, iter_callback=Non
 
     Examples
     --------
-    >>> import _skimage2 as ski
-    >>> image = ski.data.camera()
-    >>> thresh = ski.filters.threshold_li(image)
+    >>> from _skimage2.data import fetch_camera
+    >>> image = fetch_camera()
+    >>> thresh = threshold_li(image)
     >>> binary = image > thresh
     """
     # Remove nan:
@@ -837,9 +836,9 @@ def threshold_minimum(image=None, nbins=256, max_num_iter=10000, *, hist=None):
 
     Examples
     --------
-    >>> import _skimage2 as ski
-    >>> image = ski.data.camera()
-    >>> thresh = ski.filters.threshold_minimum(image)
+    >>> from _skimage2.data import fetch_camera
+    >>> image = fetch_camera()
+    >>> thresh = threshold_minimum(image)
     >>> binary = image > thresh
     """
 
@@ -904,9 +903,9 @@ def threshold_mean(image):
 
     Examples
     --------
-    >>> import _skimage2 as ski
-    >>> image = ski.data.camera()
-    >>> thresh = ski.filters.threshold_mean(image)
+    >>> from _skimage2.data import fetch_camera
+    >>> image = fetch_camera()
+    >>> thresh = threshold_mean(image)
     >>> binary = image > thresh
     """
     return np.mean(image)
@@ -940,9 +939,9 @@ def threshold_triangle(image, nbins=256):
 
     Examples
     --------
-    >>> import _skimage2 as ski
-    >>> image = ski.data.camera()
-    >>> thresh = ski.filters.threshold_triangle(image)
+    >>> from _skimage2.data import fetch_camera
+    >>> image = fetch_camera()
+    >>> thresh = threshold_triangle(image)
     >>> binary = image > thresh
     """
     # nbins is ignored for integer arrays
@@ -1095,10 +1094,10 @@ def threshold_niblack(image, window_size=15, k=0.2):
     The Bradley threshold is a particular case of the Niblack
     one, being equivalent to
 
-    >>> import _skimage2 as ski
-    >>> image = ski.data.page()
+    >>> from _skimage2 import data
+    >>> image = data.fetch_page()
     >>> q = 1
-    >>> threshold_image = ski.filters.threshold_niblack(image, k=0) * q
+    >>> threshold_image = threshold_niblack(image, k=0) * q
 
     for some value ``q``. By default, Bradley and Roth use ``q=1``.
 
@@ -1113,9 +1112,9 @@ def threshold_niblack(image, window_size=15, k=0.2):
 
     Examples
     --------
-    >>> import _skimage2 as ski
-    >>> image = ski.data.page()
-    >>> threshold_image = ski.filters.threshold_niblack(image, window_size=7, k=0.1)
+    >>> from _skimage2 import data
+    >>> image = data.fetch_page()
+    >>> threshold_image = threshold_niblack(image, window_size=7, k=0.1)
     """
     m, s = _mean_std(image, window_size)
     return m - k * s
@@ -1169,9 +1168,9 @@ def threshold_sauvola(image, window_size=15, k=0.2, r=None):
 
     Examples
     --------
-    >>> import _skimage2 as ski
-    >>> image = ski.data.page()
-    >>> t_sauvola = ski.filters.threshold_sauvola(image, window_size=15, k=0.2)
+    >>> from _skimage2 import data
+    >>> image = data.fetch_page()
+    >>> t_sauvola = threshold_sauvola(image, window_size=15, k=0.2)
     >>> binary_image = image > t_sauvola
     """
     if r is None:
@@ -1205,10 +1204,8 @@ def apply_hysteresis_threshold(image, low, high):
 
     Examples
     --------
-    >>> import numpy as np
-    >>> import _skimage2 as ski
     >>> image = np.array([1, 2, 3, 2, 1, 2, 1, 3, 2])
-    >>> ski.filters.apply_hysteresis_threshold(image, 1.5, 2.5).astype(int)
+    >>> apply_hysteresis_threshold(image, 1.5, 2.5).astype(int)
     array([0, 1, 1, 1, 0, 0, 0, 1, 1])
 
     References
@@ -1294,12 +1291,12 @@ def threshold_multiotsu(image=None, classes=3, nbins=256, *, hist=None):
 
     Examples
     --------
-    >>> import numpy as np
-    >>> import _skimage2 as ski
-    >>> image = ski.data.camera()
-    >>> thresholds = ski.filters.threshold_multiotsu(image)
+    >>> from _skimage2.color import label2rgb
+    >>> from _skimage2 import data
+    >>> image = data.fetch_camera()
+    >>> thresholds = threshold_multiotsu(image)
     >>> regions = np.digitize(image, bins=thresholds)
-    >>> regions_colorized = ski.color.label2rgb(regions)
+    >>> regions_colorized = label2rgb(regions)
     """
     if image is not None and image.ndim > 2 and image.shape[-1] in (3, 4):
         warn(
