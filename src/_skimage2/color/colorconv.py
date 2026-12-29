@@ -1,9 +1,22 @@
 """Functions for converting between color spaces.
 
-The "central" color space in this module is RGB, more specifically the linear
-sRGB color space using D65 as a white-point [1]_.  This represents a
-standard monitor (w/o gamma correction). For a good FAQ on color spaces see
-[2]_.
+The "central" color space in this module is RGB, more specifically the sRGB
+color space using D65 as a white point [1]_. sRGB values are gamma-encoded:
+they are not proportional to light intensity, but approximately to intensity
+raised to the power 1/2.2. This encoding spaces the values approximately
+evenly in perceived lightness. Functions that need linear values, such as
+`rgb2xyz`, first decode the values: they apply the inverse function. For
+good FAQs on color and gamma see [2]_ and [5]_.
+
+Functions in this module assume that RGB input is sRGB. They do not read or
+apply embedded color profiles. For an image in a different color space, such
+as Display P3 or Adobe RGB, convert it to sRGB first.
+
+Luminance (Y) is the CIE measure of light intensity, weighted by the spectral
+sensitivity of the eye. It is a weighted sum of linear R, G, and B values.
+Luma (Y′) is a weighted sum of gamma-encoded R′, G′, and B′ values. Luma is
+not luminance. `rgb2gray` returns luma for gamma-encoded input. The Y channel
+of `rgb2xyz` is luminance.
 
 The API consists of functions to convert to and from RGB as defined above, as
 well as a generic function to convert to and from any supported color space
@@ -44,9 +57,10 @@ Supported color spaces
 References
 ----------
 .. [1] Official specification of sRGB, IEC 61966-2-1:1999.
-.. [2] http://www.poynton.com/ColorFAQ.html
+.. [2] https://web.archive.org/web/20240109183817/https://poynton.ca/PDFs/ColorFAQ.pdf
 .. [3] https://en.wikipedia.org/wiki/HSL_and_HSV
 .. [4] https://en.wikipedia.org/wiki/CIE_1931_color_space
+.. [5] https://web.archive.org/web/20251115100123/https://poynton.ca/PDFs/GammaFAQ.pdf
 """
 
 from warnings import warn
@@ -833,6 +847,9 @@ def rgb2xyz(rgb, *, channel_axis=-1):
     The CIE XYZ color space is derived from the CIE RGB color space. Note
     however that this function converts from sRGB.
 
+    The input must be gamma-encoded sRGB. For linear input, the result is
+    wrong.
+
     References
     ----------
     .. [1] https://en.wikipedia.org/wiki/CIE_1931_color_space
@@ -935,7 +952,11 @@ def rgbcie2rgb(rgbcie, *, channel_axis=-1):
 
 @channel_as_last_axis(multichannel_output=False)
 def rgb2gray(rgb, *, channel_axis=-1):
-    """Compute luminance of an RGB image.
+    """Compute luma (Y′) of an RGB image.
+
+    The function computes a weighted sum of the R, G, and B values as they
+    are stored in the image. For most images, the result is not CIE
+    luminance. See Notes.
 
     Parameters
     ----------
@@ -946,7 +967,7 @@ def rgb2gray(rgb, *, channel_axis=-1):
     Returns
     -------
     out : ndarray
-        The luminance image - an array which is the same size as the input
+        The luma image - an array which is the same size as the input
         array, but with the channel dimension removed.
 
     Raises
@@ -956,16 +977,33 @@ def rgb2gray(rgb, *, channel_axis=-1):
 
     Notes
     -----
-    The weights used in this conversion are calibrated for contemporary
-    CRT phosphors::
+    The weights come from the Rec. 709 primaries, which sRGB also uses
+    [1]_::
 
-        Y = 0.2125 R + 0.7154 G + 0.0721 B
+        Y′ = 0.2125 R′ + 0.7154 G′ + 0.0721 B′
 
-    If there is an alpha channel present, it is ignored.
+    The weights assume sRGB (Rec. 709) primaries. The function does not use
+    the transfer function, so the input can be gamma-encoded or linear: for
+    linear input, the result is luminance.
+
+    Most images, including sRGB images, are gamma-encoded: their values are
+    not proportional to light intensity, but approximately to intensity
+    raised to the power 1/2.2 [2]_. The prime symbol (′) marks a
+    gamma-encoded quantity. The weighted sum of gamma-encoded values is luma
+    (Y′), the usual grayscale conversion in image processing. The same
+    weighted sum of linear values, which are proportional to intensity, is
+    CIE luminance (Y). Luma is not luminance. To compute the luminance of an
+    sRGB image, use ``rgb2xyz(rgb)[..., 1]``. For a detailed explanation,
+    see :ref:`sphx_glr_auto_examples_color_exposure_plot_rgb_to_gray.py`.
+    For more color science functions, see the colour-science package [3]_.
 
     References
     ----------
-    .. [1] http://poynton.ca/PDFs/ColorFAQ.pdf
+    .. [1] Charles Poynton, "Frequently Asked Questions about Color", 1997.
+           https://web.archive.org/web/20240109183817/https://poynton.ca/PDFs/ColorFAQ.pdf
+    .. [2] Charles Poynton, "Frequently Asked Questions about Gamma", 1998.
+           https://web.archive.org/web/20251115100123/https://poynton.ca/PDFs/GammaFAQ.pdf
+    .. [3] https://www.colour-science.org
 
     Examples
     --------

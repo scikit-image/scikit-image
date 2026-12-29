@@ -61,11 +61,12 @@ Converting an RGB image to a grayscale image is realized with
     >>> img = ski.data.astronaut()
     >>> img_gray = ski.color.rgb2gray(img)
 
-:func:`rgb2gray` uses a non-uniform weighting of color channels, because of the
-different sensitivity of the human eye to different colors. Therefore,
-such a weighting ensures `luminance preservation
-<https://en.wikipedia.org/wiki/Grayscale#Converting_color_to_grayscale>`_
-from RGB to grayscale::
+:func:`rgb2gray` gives a different weight to each color channel, because the
+human eye has a different sensitivity to each color. The result is luma: a
+weighted sum of the stored, gamma-encoded values. Luma is not luminance. To
+get luminance, use the Y channel of :func:`rgb2xyz`. The
+:ref:`sphx_glr_auto_examples_color_exposure_plot_rgb_to_gray.py` example
+explains the difference::
 
     >>> red_pixel = np.array([[[255, 0, 0]]], dtype=np.uint8)
     >>> ski.color.rgb2gray(red_pixel)
