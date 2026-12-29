@@ -6,6 +6,8 @@ Have a look at the `setup` function to see what kind of functionality is added.
 import re
 from pathlib import Path
 
+from docutils.parsers.rst import directives
+from docutils.parsers.rst.directives.images import Image
 from sphinx.util import logging
 from sphinx.directives.other import TocTree
 from sphinx.domains.python import PythonDomain
@@ -104,11 +106,15 @@ def write_random_js(app, exception):
     url_root = "https://scikit-image.org/docs/dev/"
     examples = build_dir.rglob("auto_examples/**/plot_*.html")
     for example in examples:
-        image_name = f"sphx_glr_{example.stem}_001.png"
-        if not (build_dir / "_images" / image_name).exists():
-            continue
+        page = example.relative_to(build_dir)
+        image_source = page.parent / f"images/sphx_glr_{example.stem}_001.png"
+        # `app.env.images` maps the source path of each image that pages refer to, to
+        # its unique name in `_images`. It has gallery figures due to `GalleryImage`.
+        if image_source.as_posix() not in app.env.images:
+            continue  # No figure to show for this example.
+        _, image_name = app.env.images[image_source.as_posix()]
         image_url = f'{url_root}_images/{image_name}'
-        tutorial_url = f'{url_root}{example.relative_to(build_dir)}'
+        tutorial_url = f'{url_root}{page}'
         image_urls.append(image_url)
         tutorial_urls.append(tutorial_url)
 
@@ -170,9 +176,49 @@ class SkimagePythonDomain(PythonDomain):
         return matches
 
 
+class GalleryImage(Image):
+    """Replace Sphinx-Gallery's ``image-sg`` directive with a standard Sphinx image.
+
+    Sphinx-Gallery has its own image directive ``image-sg``.  This allows the
+    user to specify a ``srcset`` of images, at different resolutions.  We don't
+    use this feature.  The ``image-sg`` directive makes an ``imgsgnode``, which
+    Sphinx does not record. During HTML build, Sphinx-Gallery's node visitor
+    copies the image to ``_images`` under its original name, which derives from
+    the example's file name.  This bypasses the standard Sphinx deduplication
+    of image filenames.
+
+    In contrast, a standard image directive causes Sphinx to create an
+    ``image`` node, give the image a unique file name, and record the file
+    name in ``app.env.images``.  The HTML build copies the file to ``_images``
+    with that file name.
+
+    The ``skimage`` and ``skimage2`` galleries use the same file names, so, if
+    we used the ``image-sg`` directive, one gallery's figures would overwrite
+    the other's.
+
+    The ``setup()`` function in this module replaces Sphinx-Gallery's
+    ``image-sg`` directive with this one.  It inherits from ``Image``, and so
+    creates a standard ``image`` node.
+    """
+
+    # Sphinx-Gallery writes a `srcset` option for every figure.  It lists one image,
+    # unless we set `image_srcset` in `sphinx_gallery_conf`.
+    option_spec = {**Image.option_spec, "srcset": directives.unchanged}
+
+    def run(self):
+        # Error if a directive attempted to specify multiple source images.
+        if "," in self.options.pop("srcset", ""):
+            raise self.error(
+                "`GalleryImage` does not support more than one image in `srcset`; "
+                "check `image_srcset` in `sphinx_gallery_conf`"
+            )
+        return super().run()
+
+
 def setup(app):
     app.add_domain(SkimagePythonDomain, override=True)
     app.add_directive('naturalsortedtoctree', NaturalSortedTocTree)
+    app.add_directive('image-sg', GalleryImage, override=True)
     app.connect('autodoc-process-docstring', check_examples_section)
     app.connect('build-finished', write_random_js)
     return {'parallel_read_safe': True}

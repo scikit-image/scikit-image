@@ -16,6 +16,12 @@ The example gallery is built using
 Refer to their documentation for complete usage instructions, and also
 to existing examples in `doc/examples`.
 
+`doc/examples` holds the examples for `skimage`, and `doc/examples2` the
+examples for the experimental `skimage2`. To port an example to `skimage2`,
+copy it to the same section in `doc/examples2`, keep its file name, and adapt it
+there. A new section in `doc/examples2` also needs a copy of the section's
+`README.txt`.
+
 Gallery examples should have a maximum figure width of 8 inches.
 You can also [change a gallery entry's thumbnail](https://sphinx-gallery.github.io/stable/configuration.html#choosing-thumbnail).
 

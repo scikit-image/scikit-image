@@ -42,7 +42,7 @@ clean:
 	-rm -rf $(DEST)
 	-rm -rf api
 	-rm -rf source/api
-	-find ./source/auto_examples/* -type f | grep -v blank | xargs -r rm -f
+	-find ./source/auto_examples/* ./source/auto_examples2/* -type f | grep -v blank | xargs -r rm -f
 
 api:
 	@mkdir -p source/api
