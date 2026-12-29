@@ -165,7 +165,7 @@ def hough_ellipse(image, threshold=4, accuracy=1, min_size=4, max_size=None):
     -----
     Potential ellipses in the image are characterized by their major and
     minor axis lengths. For any pair of nonzero pixels in the image that
-    are at least half of `min_size` apart, an accumulator keeps track of
+    are more than `min_size` apart, an accumulator keeps track of
     the minor axis lengths of potential ellipses formed with all the
     other nonzero pixels. If any bin (with `bin_size = accuracy * accuracy`)
     in the histogram of those accumulated minor axis lengths is above
