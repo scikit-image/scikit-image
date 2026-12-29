@@ -52,6 +52,12 @@ Quick links
         API reference for the **experimental** v2 namespace (``skimage2``).
         The experimental API is subject to change without notice.
 
+    .. grid-item-card:: :octicon:`beaker` Experimental: skimage2 examples
+        :link: auto_examples2/index
+        :link-type: any
+
+        Examples that use the **experimental** v2 namespace (``skimage2``).
+
     .. grid-item-card:: :octicon:`tools` Contribute
         :link: development/contribute
         :link-type: any
@@ -90,6 +96,7 @@ See also our site-wide :ref:`genindex` our
     auto_examples/index
     skimage API <api/api>
     skimage2 API <api2/api2>
+    skimage2 examples <auto_examples2/index>
     release_notes/index
     development/index
     about/index

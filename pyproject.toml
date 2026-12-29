@@ -188,6 +188,7 @@ ignore = [
 ]
 "src/skimage/_shared/testing.py" = ['F401']
 "doc/examples/**/*.py" = ['E402']
+"doc/examples2/**/*.py" = ['E402']
 
 [tool.ruff.lint.pydocstyle]
 convention = 'numpy'

@@ -37,6 +37,9 @@ for _pkg_info in pkgutil.walk_packages(_skimage2_mod.__path__, prefix='_skimage2
 filterwarnings(
     "ignore", message="Matplotlib is currently using agg", category=UserWarning
 )
+# Hide the warning on `import skimage2` from the gallery pages. Sphinx-gallery runs
+# examples in worker processes, which inherit the environment, but not our filters.
+os.environ["PYTHONWARNINGS"] = "ignore:Importing from the `skimage2` namespace"
 
 # -- Project information -----------------------------------------------------
 # https://www.sphinx-doc.org/en/master/usage/configuration.html#project-information
@@ -85,8 +88,12 @@ suppress_warnings = [
     # Ignore new warning in Sphinx 7.3.0 while pickling environment:
     #   WARNING: cannot cache unpickable configuration value: 'sphinx_gallery_conf'
     "config.cache",
-    # TODO: remove once skimage2 API docs have Examples sections
+    # Hide warnings from `check_examples_section`, in `skimage_extensions`.
+    # TODO: remove once all `skimage2` docstrings have an Examples section.
     "skimage2",
+    # `examples` and `examples2` use the same file names. `GalleryImage`, in
+    # `skimage_extensions`, keeps their figures apart.
+    "sphinx_gallery.duplicate_filename",
 ]
 
 # -- Options for HTML output -------------------------------------------------
@@ -111,26 +118,33 @@ else:
 
 pio.renderers.default = "sphinx_gallery_png"
 
+# Order of sections, in both the `skimage` and `skimage2` galleries.
+gallery_sections = [
+    "data",
+    "numpy_operations",
+    "color_exposure",
+    "edges",
+    "transform",
+    "registration",
+    "filters",
+    "features_detection",
+    "segmentation",
+    "applications",
+    "developers",
+]
+
 sphinx_gallery_conf = {
     "doc_module": ("skimage",),
-    "examples_dirs": "../examples",
-    "gallery_dirs": "auto_examples",
+    "examples_dirs": ["../examples", "../examples2"],
+    "gallery_dirs": ["auto_examples", "auto_examples2"],
     "backreferences_dir": "api",
     "reference_url": {"skimage": None},
     "image_scrapers": ("matplotlib", plotly_sg_scraper),
     "subsection_order": ExplicitOrder(
         [
-            "../examples/data",
-            "../examples/numpy_operations",
-            "../examples/color_exposure",
-            "../examples/edges",
-            "../examples/transform",
-            "../examples/registration",
-            "../examples/filters",
-            "../examples/features_detection",
-            "../examples/segmentation",
-            "../examples/applications",
-            "../examples/developers",
+            f"../{gallery}/{section}"
+            for gallery in ("examples", "examples2")
+            for section in gallery_sections
         ]
     ),
     "binder": {
@@ -183,7 +197,7 @@ html_theme_options = {
         "text": "scikit-image",
         "link": "https://scikit-image.org",
     },
-    "header_links_before_dropdown": 6,
+    "header_links_before_dropdown": 7,
     "icon_links": [
         {
             "name": "GitHub",
@@ -219,7 +233,9 @@ html_theme_options = {
 # Custom sidebar templates, maps document names to template names.
 html_sidebars = {
     # "**": ["sidebar-nav-bs", "sidebar-ethical-ads"],
-    "auto_examples/index": []  # Hide sidebar in example gallery
+    # Hide sidebar in example galleries
+    "auto_examples/index": [],
+    "auto_examples2/index": [],
 }
 
 # Output file base name for HTML help builder.

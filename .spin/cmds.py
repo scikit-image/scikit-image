@@ -44,6 +44,7 @@ def docs(*, parent_callback, install_deps, **kwargs):
         "./doc/source/api/",
         "./doc/source/api2/",
         "./doc/source/auto_examples/",
+        "./doc/source/auto_examples2/",
         "./doc/source/jupyterlite_contents/",
     ]
 
