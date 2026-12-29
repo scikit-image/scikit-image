@@ -634,3 +634,85 @@ def test_raises_ValueError_if_input_has_inf(inf):
 
     mask = np.isfinite(img)
     slic(img, mask=mask, channel_axis=None)
+
+
+def test_enforce_connectivity_no_label_reuse_for_isolated_small_component():
+    """Undersized components with no labeled neighbor must not reuse labels (gh-8295)."""
+    from scipy import ndimage as ndi
+    from _skimage2.segmentation._slic import _enforce_label_connectivity_cython
+
+    # Two isolated single-voxel components separated by masked (0) voxels,
+    # both smaller than min_size=4.
+    segments = np.zeros((1, 1, 5), dtype=np.intp)
+    segments[0, 0, 0] = 1
+    segments[0, 0, 4] = 2
+    connected = _enforce_label_connectivity_cython(
+        segments, min_size=4, max_size=10, start_label=1
+    )
+    assert connected[0, 0, 0] == 1
+    assert connected[0, 0, 4] == 2
+
+    # First-encountered undersized component with an unvisited neighbor must
+    # still merge into its neighbor rather than remain below min_size.
+    corner_img = np.zeros((12, 12), dtype=np.float64)
+    corner_img[0, 0] = 1.0
+    corner_seg = slic(corner_img, n_segments=4, compactness=0.01, channel_axis=None)
+    assert corner_seg.min() == 1
+    assert corner_seg[0, 0] in (corner_seg[0, 1], corner_seg[1, 0])
+    _, counts = np.unique(corner_seg, return_counts=True)
+    assert counts.min() >= 18
+
+    # L-shaped undersized component spanning both scan origins must still merge.
+    l_img = np.zeros((8, 12), dtype=np.float64)
+    l_img[:, 0] = 1.0
+    l_img[-1, :] = 1.0
+    l_seg = slic(l_img, n_segments=2, compactness=0.01, channel_axis=None)
+    assert_equal(np.unique(l_seg), [1])
+
+    # Unrelated regions must not be re-split when an earlier small component
+    # has already grown past min_size during the forward pass.
+    masked_1d = np.array([[[1, 2, 3, 0, 4, 4, 4, 4, 5, 6]]], dtype=np.intp)
+    connected_1d = _enforce_label_connectivity_cython(
+        masked_1d, min_size=2, max_size=4, start_label=1
+    )
+    assert_equal(connected_1d, [[[1, 1, 1, 0, 2, 2, 2, 2, 2, 2]]])
+
+    # Bridged undersized components whose forward-pass labels are mutually
+    # adjacent and both below min_size must merge cleanly into a single label.
+    bridged = np.array([[[1, 0, 2], [1, 3, 2]]], dtype=np.intp)
+    connected_bridged = _enforce_label_connectivity_cython(
+        bridged, min_size=4, max_size=10, start_label=1
+    )
+    assert_equal(connected_bridged, [[[1, 0, 1], [1, 1, 1]]])
+
+    # 3D masked SLIC regression test from gh-8295
+    connectivity_6 = ndi.generate_binary_structure(3, 1)
+    shape = (24, 24, 24)
+    rng = np.random.default_rng(27)
+    volume = rng.integers(0, 255, size=shape + (3,)).astype(np.float64)
+    volume = ndi.uniform_filter(volume, size=(3, 3, 3, 1))
+
+    mask_rng = np.random.default_rng(27 + 1000)
+    mask = np.ones(shape, dtype=bool)
+    for _ in range(6):
+        z, y, x = (mask_rng.integers(0, shape[i] - 2) for i in range(3))
+        mask[z : z + 2, y : y + 2, x : x + 2] = False
+
+    start_label = 1
+    result = slic(
+        volume,
+        mask=mask,
+        n_segments=80,
+        compactness=5,
+        enforce_connectivity=True,
+        min_size_factor=0.3,
+        max_size_factor=3,
+        start_label=start_label,
+        channel_axis=-1,
+    )
+    bg_label = start_label - 1
+    for lbl in np.unique(result):
+        if lbl == bg_label:
+            continue
+        _, n_pieces = ndi.label(result == lbl, structure=connectivity_6)
+        assert n_pieces == 1, f"label {lbl} split into {n_pieces} disconnected pieces"

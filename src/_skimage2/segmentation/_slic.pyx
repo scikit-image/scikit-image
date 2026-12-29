@@ -237,6 +237,18 @@ def _slic_cython(np_floats[:, :, :, ::1] image_zyx,
     return np.asarray(nearest_segments)
 
 
+cdef Py_ssize_t _find_root(Py_ssize_t[::1] parent, Py_ssize_t idx) noexcept nogil:
+    cdef Py_ssize_t root = idx
+    cdef Py_ssize_t nxt
+    while parent[root] != root:
+        root = parent[root]
+    while parent[idx] != root:
+        nxt = parent[idx]
+        parent[idx] = root
+        idx = nxt
+    return root
+
+
 def _enforce_label_connectivity_cython(Py_ssize_t[:, :, ::1] segments,
                                        Py_ssize_t min_size,
                                        Py_ssize_t max_size,
@@ -286,7 +298,9 @@ def _enforce_label_connectivity_cython(Py_ssize_t[:, :, ::1] segments,
     cdef Py_ssize_t bfs_visited = 0
     cdef Py_ssize_t adjacent
 
-    cdef Py_ssize_t zz, yy, xx
+    cdef Py_ssize_t z, y, x, zz, yy, xx, i
+    cdef bint has_unvisited_neighbor
+    cdef bint has_unmerged_small = False
 
     cdef Py_ssize_t[:, ::1] coord_list = np.empty((max_size, 3), dtype=np.intp)
 
@@ -303,6 +317,7 @@ def _enforce_label_connectivity_cython(Py_ssize_t[:, :, ::1] segments,
 
                     # find the component size
                     adjacent = current_new_label
+                    has_unvisited_neighbor = False
                     label = segments[z, y, x]
                     connected_segments[z, y, x] = current_new_label
                     current_segment_size = 1
@@ -311,7 +326,7 @@ def _enforce_label_connectivity_cython(Py_ssize_t[:, :, ::1] segments,
                     coord_list[bfs_visited, 1] = y
                     coord_list[bfs_visited, 2] = x
 
-                    #perform a breadth first search to find
+                    # perform a breadth first search to find
                     # the size of the connected component
                     while bfs_visited < current_segment_size < max_size:
                         for i in range(6):
@@ -334,15 +349,106 @@ def _enforce_label_connectivity_cython(Py_ssize_t[:, :, ::1] segments,
                                 elif (connected_segments[zz, yy, xx] > mask_label and
                                       connected_segments[zz, yy, xx] != current_new_label):
                                     adjacent = connected_segments[zz, yy, xx]
+                                elif (segments[zz, yy, xx] != mask_label and
+                                      segments[zz, yy, xx] != label):
+                                    has_unvisited_neighbor = True
                         bfs_visited += 1
 
                     # change to an adjacent one, like in the original paper
-                    if current_segment_size < min_size:
+                    if current_segment_size < min_size and adjacent != current_new_label:
                         for i in range(current_segment_size):
                             connected_segments[coord_list[i, 0],
                                                coord_list[i, 1],
                                                coord_list[i, 2]] = adjacent
                     else:
+                        if current_segment_size < min_size and (
+                            has_unvisited_neighbor or current_segment_size >= max_size
+                        ):
+                            has_unmerged_small = True
                         current_new_label += 1
+
+    # Merge any undersized component that was visited before all of its
+    # neighbors. Use union-find over the forward-pass labels so cycles and
+    # chains of adjacent undersized components resolve cleanly without
+    # re-splitting unrelated regions.
+    cdef Py_ssize_t num_labels = current_new_label - start_label
+    cdef Py_ssize_t[::1] counts
+    cdef Py_ssize_t[::1] parent
+    cdef Py_ssize_t[::1] neighbor
+    cdef Py_ssize_t[::1] final_label
+    cdef Py_ssize_t idx, root, nroot, nlbl, next_label
+    cdef bint merged_any = False
+    cdef bint merged_round
+
+    if has_unmerged_small and num_labels > 1:
+        counts = np.zeros(num_labels, dtype=np.intp)
+        parent = np.arange(num_labels, dtype=np.intp)
+        neighbor = np.empty(num_labels, dtype=np.intp)
+        final_label = np.empty(num_labels, dtype=np.intp)
+
+        with nogil:
+            for z in range(depth):
+                for y in range(height):
+                    for x in range(width):
+                        label = connected_segments[z, y, x]
+                        if label != mask_label:
+                            counts[label - start_label] += 1
+
+            while True:
+                for idx in range(num_labels):
+                    neighbor[idx] = -1
+
+                for z in range(depth):
+                    for y in range(height):
+                        for x in range(width):
+                            label = connected_segments[z, y, x]
+                            if label == mask_label:
+                                continue
+                            root = _find_root(parent, label - start_label)
+                            if counts[root] >= min_size or neighbor[root] != -1:
+                                continue
+                            for i in range(6):
+                                zz = z + ddz[i]
+                                yy = y + ddy[i]
+                                xx = x + ddx[i]
+                                if (0 <= xx < width and
+                                    0 <= yy < height and
+                                    0 <= zz < depth):
+                                    nlbl = connected_segments[zz, yy, xx]
+                                    if nlbl > mask_label:
+                                        nroot = _find_root(parent, nlbl - start_label)
+                                        if nroot != root:
+                                            neighbor[root] = nroot
+                                            break
+
+                merged_round = False
+                for idx in range(num_labels):
+                    if parent[idx] != idx or counts[idx] >= min_size or neighbor[idx] == -1:
+                        continue
+                    nroot = _find_root(parent, neighbor[idx])
+                    if nroot != idx:
+                        parent[idx] = nroot
+                        counts[nroot] += counts[idx]
+                        merged_round = True
+                        merged_any = True
+
+                if not merged_round:
+                    break
+
+            if merged_any:
+                next_label = start_label
+                for idx in range(num_labels):
+                    if parent[idx] == idx:
+                        final_label[idx] = next_label
+                        next_label += 1
+                for idx in range(num_labels):
+                    final_label[idx] = final_label[_find_root(parent, idx)]
+
+                for z in range(depth):
+                    for y in range(height):
+                        for x in range(width):
+                            label = connected_segments[z, y, x]
+                            if label != mask_label:
+                                connected_segments[z, y, x] = final_label[label - start_label]
 
     return np.asarray(connected_segments)
