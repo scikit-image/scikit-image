@@ -172,7 +172,7 @@ def _hough_ellipse(cnp.ndarray img, Py_ssize_t threshold=4,
         max_b_squared = max_size * max_size
 
     cdef Py_ssize_t p1, p2, p3, p1x, p1y, p2x, p2y, p3x, p3y
-    cdef cnp.float64_t xc, yc, a, b, d, k, dx, dy
+    cdef cnp.float64_t xc, yc, a, a_squared, b, d, d_squared, k, dx, dy
     cdef cnp.float64_t cos_tau_squared, b_squared, orientation
 
     for p1 in range(num_pixels):
@@ -188,25 +188,36 @@ def _hough_ellipse(cnp.ndarray img, Py_ssize_t threshold=4,
             dy = p1y - p2y
             a = 0.5 * sqrt(dx * dx + dy * dy)
             if a > 0.5 * min_size:
+                a_squared = a * a
                 xc = 0.5 * (p1x + p2x)
                 yc = 0.5 * (p1y + p2y)
 
                 for p3 in range(num_pixels):
                     p3x = pixels[1, p3]
                     p3y = pixels[0, p3]
+                    # Skip collinear points (including p1 and p2) so rounding
+                    # cannot turn cos_tau**2 == 1 into spurious b == 0 or 0/0.
+                    if (
+                        <cnp.int64_t>(p3x - p1x) * (p2y - p1y)
+                        == <cnp.int64_t>(p3y - p1y) * (p2x - p1x)
+                    ):
+                        continue
                     dx = p3x - xc
                     dy = p3y - yc
-                    d = sqrt(dx * dx + dy * dy)
-                    if d > min_size:
+                    d_squared = dx * dx + dy * dy
+                    # Points on an ellipse with semi-major axis a satisfy 0 < d <= a;
+                    # points with d > a would vote for b > a.
+                    if d_squared > 0 and d_squared <= a_squared:
+                        d = sqrt(d_squared)
                         dx = p3x - p1x
                         dy = p3y - p1y
-                        cos_tau_squared = ((a*a + d*d - dx*dx - dy*dy)
+                        cos_tau_squared = ((a_squared + d_squared - dx*dx - dy*dy)
                                            / (2 * a * d))
                         cos_tau_squared *= cos_tau_squared
                         # Consider b2 > 0 and avoid division by zero
-                        k = a*a - d*d * cos_tau_squared
+                        k = a_squared - d_squared * cos_tau_squared
                         if k > 0 and cos_tau_squared < 1:
-                            b_squared = a*a * d*d * (1 - cos_tau_squared) / k
+                            b_squared = a_squared * d_squared * (1 - cos_tau_squared) / k
                             # b2 range is limited to avoid histogram memory
                             # overflow
                             if b_squared <= max_b_squared:
@@ -214,6 +225,8 @@ def _hough_ellipse(cnp.ndarray img, Py_ssize_t threshold=4,
 
                 if len(acc) > 0:
                     bins = np.arange(0, np.max(acc) + bin_size, bin_size)
+                    if bins.size < 2:
+                        bins = np.array([0.0, bin_size])
                     hist, bin_edges = np.histogram(acc, bins=bins)
                     hist_max = np.max(hist)
                     if hist_max > threshold:

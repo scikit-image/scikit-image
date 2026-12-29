@@ -891,3 +891,62 @@ def test_hough_ellipse_non_zero_negangle4():
 
 def test_hough_ellipse_all_black_img():
     assert transform.hough_ellipse(np.zeros((100, 100))).shape == (0, 6)
+
+
+def test_hough_ellipse_min_size():
+    # Regression test for gh-7632: min_size bounds major axis length (2*a),
+    # not center-to-point distance d <= a.
+    img = np.zeros((30, 24), dtype=int)
+    rx = 6
+    ry = 12
+    x0 = 10
+    y0 = 15
+    angle = np.pi / 1.35
+    rr, cc = ellipse_perimeter(y0, x0, ry, rx, orientation=angle)
+    img[rr, cc] = 1
+
+    for min_size in (11, 12, 20):
+        result = transform.hough_ellipse(
+            img, threshold=15, accuracy=3, min_size=min_size
+        )
+        assert len(result) > 0
+        result.sort(order='accumulator')
+        best = result[-1]
+        rr2, cc2 = ellipse_perimeter(
+            y0, x0, int(best[3]), int(best[4]), orientation=best[5]
+        )
+        assert_equal(rr, rr2)
+        assert_equal(cc, cc2)
+
+    assert transform.hough_ellipse(
+        img, threshold=15, accuracy=3, min_size=26
+    ).shape == (0,)
+
+
+def test_hough_ellipse_distance_bounds_and_collinear():
+    # Points outside the circle of radius a around the candidate center must not
+    # vote (they imply b > a).
+    img = np.zeros((45, 45), dtype=int)
+    img[15, 5] = 1
+    img[15, 25] = 1  # a = 10, center = (15, 15)
+    img[29, 12:19] = 1  # d >= 14 > a; collinear among themselves
+    assert transform.hough_ellipse(img, threshold=4, accuracy=2, max_size=20).shape == (
+        0,
+    )
+
+    # Degenerate diagonal lines must not raise or report b = 0 ellipses.
+    diag = np.zeros((30, 30), dtype=int)
+    idx = np.arange(2, 22)
+    diag[idx, idx] = 1
+    assert transform.hough_ellipse(diag, threshold=4, accuracy=3).shape == (0,)
+
+    # Circles (b == a, so d == a) remain detectable when min_size < diameter.
+    circ = np.zeros((40, 40), dtype=int)
+    rr, cc = circle_perimeter(20, 20, 8)
+    circ[rr, cc] = 1
+    result = transform.hough_ellipse(circ, threshold=10, accuracy=2, min_size=10)
+    assert len(result) > 0
+    result.sort(order='accumulator')
+    best = result[-1]
+    assert_almost_equal(best['yc'], 20.0, decimal=0)
+    assert_almost_equal(best['xc'], 20.0, decimal=0)
