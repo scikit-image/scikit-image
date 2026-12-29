@@ -15,8 +15,8 @@ from _skimage2._shared.fused_numerics cimport np_anyint as any_int
 
 cnp.import_array()
 
-def _glcm_loop(any_int[:, ::1] image, cnp.float64_t[:] distances,
-               cnp.float64_t[:] angles, Py_ssize_t levels,
+def _glcm_loop(const any_int[:, ::1] image, const cnp.float64_t[:] distances,
+               const cnp.float64_t[:] angles, Py_ssize_t levels,
                cnp.uint32_t[:, :, :, ::1] out):
     """Perform co-occurrence matrix accumulation.
 
