@@ -40,6 +40,13 @@ def test_copy():
     assert out_copy.base is not data
 
 
+def test_copy_empty_slices():
+    data = np.array([[1, 2, 3], [4, 5, 6]])
+    out = slice_along_axes(data, [], copy=True)
+    np.testing.assert_array_equal(out, data)
+    assert not np.shares_memory(out, data)
+
+
 def test_nd_crop():
     rng = np.random.RandomState(2392534812)
     data = rng.random((50, 50, 50))
