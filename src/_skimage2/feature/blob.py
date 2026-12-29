@@ -180,7 +180,7 @@ def _prune_blobs(blobs_array, overlap, *, sigma_dim=1):
     sigma = blobs_array[:, -sigma_dim:].max()
     distance = 2 * sigma * math.sqrt(blobs_array.shape[1] - sigma_dim)
     tree = spatial.cKDTree(blobs_array[:, :-sigma_dim])
-    pairs = np.array(list(tree.query_pairs(distance)))
+    pairs = np.array(sorted(tree.query_pairs(distance)))
     if len(pairs) == 0:
         return blobs_array
     else:

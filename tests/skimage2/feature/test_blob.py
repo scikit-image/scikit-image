@@ -1,12 +1,15 @@
 import math
+import random
 
 import numpy as np
 import pytest
 from numpy.testing import assert_almost_equal
+from scipy import spatial
 
 from _skimage2 import feature
 from _skimage2.draw import disk
 from _skimage2.draw.draw3d import ellipsoid
+from _skimage2.feature import blob as blob_mod
 from _skimage2.feature import blob_dog, blob_doh, blob_log
 from _skimage2.feature.blob import _blob_overlap
 from _skimage2._shared.testing import assert_stacklevel
@@ -562,3 +565,40 @@ def test_blob_funcs_prescale_minmax_overflow_warning(func):
         blobs = func(img, prescale="minmax")
     assert_stacklevel(record)
     assert blobs.shape == (1, 3)  # One blob found
+
+
+def test_prune_blobs_independent_of_pair_order(monkeypatch):
+    """_prune_blobs must not depend on the iteration order of query_pairs (#8482)."""
+    order_fn = sorted
+
+    class OrderedTree(spatial.cKDTree):
+        def query_pairs(self, r):
+            return order_fn(super().query_pairs(r))
+
+    class FakeSpatial:
+        cKDTree = OrderedTree
+
+    monkeypatch.setattr(blob_mod, "spatial", FakeSpatial)
+
+    three = np.array([[0.0, 0.0, 2.0], [0.0, 2.0, 3.0], [0.0, 5.5, 4.0]])
+    order_fn = sorted
+    expected_three = blob_mod._prune_blobs(three.copy(), 0.5)
+
+    def reverse_order(p):
+        return sorted(p)[::-1]
+
+    order_fn = reverse_order
+    assert np.array_equal(blob_mod._prune_blobs(three.copy(), 0.5), expected_three)
+
+    rng = np.random.default_rng(0)
+    many = np.column_stack([rng.uniform(0, 60, (80, 2)), rng.uniform(1, 6, 80)])
+    order_fn = sorted
+    expected_many = blob_mod._prune_blobs(many.copy(), 0.5)
+    py_rng = random.Random(0)
+
+    def shuffled_order(p):
+        return py_rng.sample(sorted(p), len(p))
+
+    order_fn = shuffled_order
+    for _ in range(20):
+        assert np.array_equal(blob_mod._prune_blobs(many.copy(), 0.5), expected_many)
