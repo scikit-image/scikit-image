@@ -1,4 +1,9 @@
-"""Drawing primitives, such as lines, circles, text, etc."""
+"""Generate coordinates of shapes, curves, and text.
+
+Use this subpackage to generate coordinates for basic geometric
+shapes such as ellipses or Bézier curves, or to create masks
+from polygons.
+"""
 
 import lazy_loader as _lazy
 
