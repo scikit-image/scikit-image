@@ -213,7 +213,7 @@ def daisy(
                     dy = sigmas[0] * bin_size * math.sin(o)
                     dx = sigmas[0] * bin_size * math.cos(o)
                     rows, cols, val = draw.line_aa(
-                        desc_y, desc_x, int(desc_y + dy), int(desc_x + dx)
+                        (desc_y, desc_x), (int(desc_y + dy), int(desc_x + dx))
                     )
                     draw.set_color(descs_img, (rows, cols), color, alpha=val)
                 for r_num, r in enumerate(ring_radii):
@@ -241,7 +241,7 @@ def daisy(
                             dy = sigmas[r_num + 1] * bin_size * math.sin(o)
                             dx = sigmas[r_num + 1] * bin_size * math.cos(o)
                             rows, cols, val = draw.line_aa(
-                                hist_y, hist_x, int(hist_y + dy), int(hist_x + dx)
+                                (hist_y, hist_x), (int(hist_y + dy), int(hist_x + dx))
                             )
                             draw.set_color(descs_img, (rows, cols), color, alpha=val)
         return descs, descs_img

@@ -40,8 +40,8 @@ def _coords_inside_image(rr, cc, shape, val=None):
         return rr[mask], cc[mask], val[mask]
 
 
-def _line(Py_ssize_t r0, Py_ssize_t c0, Py_ssize_t r1, Py_ssize_t c1):
-    """Generate line pixel coordinates.
+def _line_2d(Py_ssize_t r0, Py_ssize_t c0, Py_ssize_t r1, Py_ssize_t c1):
+    """Generate line pixel coordinates, in 2-D.
 
     Parameters
     ----------
@@ -60,6 +60,15 @@ def _line(Py_ssize_t r0, Py_ssize_t c0, Py_ssize_t r1, Py_ssize_t c1):
     See Also
     --------
     line_aa : Anti-aliased line generator
+
+    Notes
+    -----
+    Only `_bezier_segment` and the tests use this function; `line` uses
+    `_bresenham_nd`, which gives the same pixels. Consider removing this
+    function in future, by using `_bresenham_nd` in `_bezier_segment`. The
+    tests could then use `_ref_bresenham`, in ``test_line.py``;
+    `test_bresenham_2d_walk_matches_line_2d_and_ref` shows that they give the
+    same pixels.
     """
 
     cdef char steep = 0
@@ -105,6 +114,84 @@ def _line(Py_ssize_t r0, Py_ssize_t c0, Py_ssize_t r1, Py_ssize_t c1):
         cc[dc] = c1
 
     return np.asarray(rr), np.asarray(cc)
+
+
+def _bresenham_nd(const cnp.intp_t[::1] start, const cnp.intp_t[::1] stop):
+    """Generate N-D Bresenham line coordinates, from `start` through `stop`.
+
+    Call the axis with the largest absolute delta the *major* axis. The major
+    axis advances by one at every step. Each other (minor) axis advances when
+    the exact line, at the new major position, is at least half a pixel past
+    the current position on that axis. The decision uses an integer error term,
+    as in 2-D Bresenham: for minor delta ``d`` and major delta ``D``, it starts
+    at ``2 * d - D``, gains ``2 * d`` at every step and loses ``2 * D`` at every
+    minor step.
+
+    Parameters
+    ----------
+    start : (N,) ndarray of intp
+        Start coordinates (inclusive).
+    stop : (N,) ndarray of intp
+        End coordinates (inclusive).
+
+    Returns
+    -------
+    coords : (N, M) ndarray of intp
+        Coordinates of the ``M = max(abs(stop - start)) + 1`` pixels on the
+        line, one row per axis, ordered from `start` to `stop`.
+    """
+    cdef Py_ssize_t ndim = start.shape[0]
+    if stop.shape[0] != ndim:
+        raise ValueError("start and stop must have the same length")
+    if ndim < 1:
+        raise ValueError("start and stop must have length at least 1")
+    if ndim > cnp.NPY_MAXDIMS:
+        raise ValueError(f"ndim={ndim} exceeds limit of {cnp.NPY_MAXDIMS}")
+
+    cdef Py_ssize_t i, k, major = 0
+    cdef Py_ssize_t major_delta = 0
+    cdef cnp.intp_t delta
+    # minor_delta also has an (unused) entry for the axis we will discover to
+    # be the major axis.
+    cdef cnp.intp_t minor_delta[cnp.NPY_MAXDIMS]
+    cdef cnp.intp_t step[cnp.NPY_MAXDIMS]
+    cdef cnp.intp_t minor_error[cnp.NPY_MAXDIMS]
+    cdef cnp.intp_t at[cnp.NPY_MAXDIMS]  # Current integer position
+
+    for i in range(ndim):
+        delta = stop[i] - start[i]
+        minor_delta[i] = abs(delta)
+        step[i] = (delta > 0) - (delta < 0)  # Step direction (-1, 0 or 1).
+        if minor_delta[i] > major_delta:
+            major_delta = minor_delta[i]
+            major = i
+
+    cdef cnp.intp_t[:, ::1] coords = np.empty(
+        (ndim, major_delta + 1), dtype=np.intp
+    )
+
+    for i in range(ndim):
+        at[i] = start[i]
+        # The `minor_error` entry for the major axis is not used.
+        minor_error[i] = 2 * minor_delta[i] - major_delta
+
+    with nogil:
+        for k in range(major_delta):
+            for i in range(ndim):
+                coords[i, k] = at[i]
+            for i in range(ndim):
+                if i == major:
+                    continue
+                if minor_error[i] >= 0:
+                    at[i] += step[i]
+                    minor_error[i] -= 2 * major_delta
+                minor_error[i] += 2 * minor_delta[i]
+            at[major] += step[major]
+        # The endpoint is written unconditionally.
+        for i in range(ndim):
+            coords[i, major_delta] = stop[i]
+
+    return np.asarray(coords)
 
 
 def _line_aa(Py_ssize_t r0, Py_ssize_t c0, Py_ssize_t r1, Py_ssize_t c1):
@@ -651,7 +738,7 @@ def _bezier_segment(Py_ssize_t r0, Py_ssize_t c0,
                 err += d2r
 
     # Plot line
-    cc_t, rr_t = _line(c0, r0, c2, r2)
+    cc_t, rr_t = _line_2d(c0, r0, c2, r2)
     cc.extend(cc_t)
     rr.extend(rr_t)
 

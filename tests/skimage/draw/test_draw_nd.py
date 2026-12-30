@@ -16,3 +16,8 @@ def test_zero_line():
 def test_no_round():
     coords = line_nd((0.5, 0), (2.5, 0), integer=False, endpoint=True)
     assert_equal(coords, [[0.5, 1.5, 2.5], [0, 0, 0]])
+
+
+def test_round_consecutive_halves():
+    # `np.round` would give 0, 2, and skip a pixel.
+    assert_equal(line_nd((0.5,), (2.5,)), [[0, 1]])

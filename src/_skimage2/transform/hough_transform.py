@@ -52,9 +52,9 @@ def hough_line_peaks(
     >>> from _skimage2.transform import hough_line, hough_line_peaks
     >>> from _skimage2.draw import line
     >>> img = np.zeros((15, 15), dtype=bool)
-    >>> rr, cc = line(0, 0, 14, 14)
+    >>> rr, cc = line((0, 0), (14, 14))
     >>> img[rr, cc] = 1
-    >>> rr, cc = line(0, 14, 14, 0)
+    >>> rr, cc = line((0, 14), (14, 0))
     >>> img[cc, rr] = 1
     >>> hspace, angles, dists = hough_line(img)
     >>> hspace, angles, dists = hough_line_peaks(hspace, angles, dists)

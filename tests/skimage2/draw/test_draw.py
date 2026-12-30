@@ -27,7 +27,7 @@ from _skimage2.measure import regionprops
 def test_set_color():
     img = np.zeros((10, 10))
 
-    rr, cc = line(0, 0, 0, 30)
+    rr, cc = line((0, 0), (0, 30))
     set_color(img, (rr, cc), 1)
 
     img_ = np.zeros((10, 10))
@@ -39,7 +39,7 @@ def test_set_color():
 def test_set_color_with_alpha():
     img = np.zeros((10, 10))
 
-    rr, cc, alpha = line_aa(0, 0, 0, 30)
+    rr, cc, alpha = line_aa((0, 0), (0, 30))
     set_color(img, (rr, cc), 1, alpha=alpha)
 
     # Wrong dimensionality color
@@ -48,7 +48,7 @@ def test_set_color_with_alpha():
 
     img = np.zeros((10, 10, 3))
 
-    rr, cc, alpha = line_aa(0, 0, 0, 30)
+    rr, cc, alpha = line_aa((0, 0), (0, 30))
     set_color(img, (rr, cc), (1, 0, 0), alpha=alpha)
 
 
@@ -56,7 +56,7 @@ def test_set_color_with_alpha():
 def test_line_horizontal():
     img = np.zeros((10, 10))
 
-    rr, cc = line(0, 0, 0, 9)
+    rr, cc = line((0, 0), (0, 9))
     img[rr, cc] = 1
 
     img_ = np.zeros((10, 10))
@@ -68,7 +68,7 @@ def test_line_horizontal():
 def test_line_vertical():
     img = np.zeros((10, 10))
 
-    rr, cc = line(0, 0, 9, 0)
+    rr, cc = line((0, 0), (9, 0))
     img[rr, cc] = 1
 
     img_ = np.zeros((10, 10))
@@ -80,7 +80,7 @@ def test_line_vertical():
 def test_line_reverse():
     img = np.zeros((10, 10))
 
-    rr, cc = line(0, 9, 0, 0)
+    rr, cc = line((0, 9), (0, 0))
     img[rr, cc] = 1
 
     img_ = np.zeros((10, 10))
@@ -92,7 +92,7 @@ def test_line_reverse():
 def test_line_diag():
     img = np.zeros((5, 5))
 
-    rr, cc = line(0, 0, 4, 4)
+    rr, cc = line((0, 0), (4, 4))
     img[rr, cc] = 1
 
     img_ = np.eye(5)
@@ -103,7 +103,7 @@ def test_line_diag():
 def test_line_aa_horizontal():
     img = np.zeros((10, 10))
 
-    rr, cc, val = line_aa(0, 0, 0, 9)
+    rr, cc, val = line_aa((0, 0), (0, 9))
     set_color(img, (rr, cc), 1, alpha=val)
 
     img_ = np.zeros((10, 10))
@@ -115,7 +115,7 @@ def test_line_aa_horizontal():
 def test_line_aa_vertical():
     img = np.zeros((10, 10))
 
-    rr, cc, val = line_aa(0, 0, 9, 0)
+    rr, cc, val = line_aa((0, 0), (9, 0))
     img[rr, cc] = val
 
     img_ = np.zeros((10, 10))
@@ -127,12 +127,12 @@ def test_line_aa_vertical():
 def test_line_aa_diagonal():
     img = np.zeros((10, 10))
 
-    rr, cc, val = line_aa(0, 0, 9, 6)
+    rr, cc, val = line_aa((0, 0), (9, 6))
     img[rr, cc] = 1
 
     # Check that each pixel belonging to line,
     # also belongs to line_aa
-    r, c = line(0, 0, 9, 6)
+    r, c = line((0, 0), (9, 6))
     for r_i, c_i in zip(r, c):
         assert_equal(img[r_i, c_i], 1)
 
@@ -142,11 +142,11 @@ def test_line_equal_aliasing_horizontally_vertically():
     img1 = np.zeros((25, 25))
 
     # Near-horizontal line
-    rr, cc, val = line_aa(10, 2, 12, 20)
+    rr, cc, val = line_aa((10, 2), (12, 20))
     img0[rr, cc] = val
 
     # Near-vertical (transpose of prior)
-    rr, cc, val = line_aa(2, 10, 20, 12)
+    rr, cc, val = line_aa((2, 10), (20, 12))
     img1[rr, cc] = val
 
     # Difference - should be zero
@@ -658,7 +658,7 @@ def test_ellipse_perimeter_flat_zeroangle():
     img_ = np.zeros((20, 18), 'uint8')
     rr, cc = ellipse_perimeter(6, 7, 0, 5, 0)
     img[rr, cc] = 1
-    rr, cc = line(6, 2, 6, 12)
+    rr, cc = line((6, 2), (6, 12))
     img_[rr, cc] = 1
     assert_array_equal(img, img_)
 
@@ -767,7 +767,7 @@ def test_bezier_segment_straight():
     image[rr, cc] = 1
 
     image2 = np.zeros((200, 200), dtype=int)
-    rr, cc = line(r0, c0, r2, c2)
+    rr, cc = line((r0, c0), (r2, c2))
     image2[rr, cc] = 1
     assert_array_equal(image, image2)
 
@@ -822,7 +822,7 @@ def test_bezier_curve_straight():
     image[rr, cc] = 1
 
     image2 = np.zeros((200, 200), dtype=int)
-    rr, cc = line(r0, c0, r2, c2)
+    rr, cc = line((r0, c0), (r2, c2))
     image2[rr, cc] = 1
     assert_array_equal(image, image2)
 
@@ -941,6 +941,24 @@ def test_polygon_perimeter():
 
     with pytest.raises(ValueError):
         polygon_perimeter([0], [1], clip=True)
+
+
+@uses_matplotlib
+def test_polygon_perimeter_order_independent():
+    # Listing the vertices in reverse order gives the same pixels, by default.
+    def pixels(r, c, **kwargs):
+        return set(zip(*polygon_perimeter(r, c, **kwargs)))
+
+    rng = np.random.default_rng(0)
+    # Random triangles.
+    for r, c in rng.integers(0, 21, size=(200, 2, 3)):
+        assert pixels(r, c) == pixels(r[::-1], c[::-1])
+
+    # The edge between (1, 4) and (0, 0) is halfway between pixels at column 2.
+    r, c = [0, 3, 1], [0, 0, 4]
+    forward = pixels(r, c, order_independent=False)
+    backward = pixels(r[::-1], c[::-1], order_independent=False)
+    assert forward != backward
 
 
 @uses_matplotlib

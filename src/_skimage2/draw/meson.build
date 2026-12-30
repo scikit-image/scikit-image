@@ -14,7 +14,6 @@ python_sources = [
   '_polygon2mask.py',
   '_random_shapes.py',
   'draw3d.py',
-  'draw_nd.py',
   'draw.py'
 ]
 
