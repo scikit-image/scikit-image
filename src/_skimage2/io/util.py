@@ -22,20 +22,16 @@ def file_or_url_context(resource_name):
     if is_url(resource_name):
         url_components = urllib.parse.urlparse(resource_name)
         _, ext = os.path.splitext(url_components.path)
+        tmp_name = None
         try:
             with tempfile.NamedTemporaryFile(delete=False, suffix=ext) as f:
+                tmp_name = f.name
                 with urllib.request.urlopen(resource_name) as u:
                     f.write(u.read())
             # f must be closed before yielding
-            yield f.name
-        except (URLError, HTTPError):
-            # could not open URL
-            os.remove(f.name)
-            raise
-        except (FileNotFoundError, FileExistsError, PermissionError, BaseException):
-            # could not create temporary file
-            raise
-        else:
-            os.remove(f.name)
+            yield tmp_name
+        finally:
+            if tmp_name is not None and os.path.exists(tmp_name):
+                os.remove(tmp_name)
     else:
         yield resource_name
