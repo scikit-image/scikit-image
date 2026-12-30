@@ -1,9 +1,15 @@
+import sys
+
 import numpy as np
 import pytest
 from numpy.testing import assert_allclose, assert_array_almost_equal, assert_array_equal
 from scipy.ndimage import map_coordinates
 
-from _skimage2._shared.testing import expected_warnings, run_in_parallel
+from _skimage2._shared.testing import (
+    assert_stacklevel,
+    expected_warnings,
+    run_in_parallel,
+)
 from _skimage2._shared.utils import _supported_float_type
 from skimage.color.colorconv import rgb2gray
 from skimage.data import checkerboard, astronaut
@@ -29,6 +35,7 @@ from skimage.transform._geometric import (
     SimilarityTransform,
 )
 from skimage.util.dtype import img_as_float, _convert
+from _skimage2.transform import rotate as ski2_rotate
 
 
 def test_stackcopy():
@@ -149,8 +156,10 @@ def test_warp_clip_cval_outside_input_range(order):
 
     x = np.ones((15, 15), dtype=np.float64)
 
-    # Specify a cval that is outside the input range to check clipping
-    with expected_warnings(['Bi-quadratic.*bug'] if order == 2 else None):
+    # Specify a cval that is outside the input range to check clipping.
+    # v1 `rotate` warns about migration to skimage2.
+    expected = ['Bi-quadratic.*bug', 'rotate` is deprecated in favor of']
+    with expected_warnings(expected if order == 2 else None):
         outx = rotate(x, 45, order=order, cval=2, resize=True, clip=True)
 
     # The corners should be cval for all interpolation orders
@@ -248,6 +257,89 @@ def test_rotate_resize_center():
 def test_rotate_resize_90():
     x90 = rotate(np.zeros((470, 230), dtype=np.float64), 90, resize=True)
     assert x90.shape == (230, 470)
+
+
+@pytest.mark.parametrize(
+    'angle', [0, 1, 45, 90, -90, 180.0, 359, 360, -360, 12.5, np.int64(30)]
+)
+def test_rotate_v1_degrees_match_v2_radians(angle):
+    x = astronaut()[:20, :30, 0]
+    out1 = rotate(x, angle, resize=True)
+    out2 = ski2_rotate(x, float(np.deg2rad(angle)), resize=True)
+    assert_array_almost_equal(out1, out2)
+
+
+@pytest.mark.parametrize(
+    'angle, equivalent',
+    [
+        (450, 90),
+        (-450, -90),
+        (720, 0),
+        (-720, 0),
+        (725.5, 5.5),
+        (-1000, -280),
+        (np.int64(3690), 90),
+        (360, 0),
+        (np.float32(-360), 0),
+    ],
+)
+def test_rotate_v1_large_angles_normalized(angle, equivalent):
+    x = astronaut()[:20, :30, 0]
+    out_big = rotate(x, angle, resize=True)
+    out_eq = rotate(x, equivalent, resize=True)
+    assert out_big.shape == out_eq.shape
+    assert_array_almost_equal(out_big, out_eq)
+
+
+@pytest.mark.parametrize(
+    'angle', [360, -360, np.float32(360), 360.5, -360.5, 450, -1000, 1e6 + 0.25]
+)
+def test_rotate_v1_passes_radians_within_2pi(angle, monkeypatch):
+    # See what angle reached the ski2 rotate function.
+    import _skimage2.transform
+
+    seen = []
+
+    def fake_rotate(image, angle, **kwargs):
+        seen.append(angle)
+        return image
+
+    monkeypatch.setattr(_skimage2.transform, 'rotate', fake_rotate)
+    rotate(np.zeros((3, 3)), angle)
+    (rad,) = seen  # The angle that reacked the skimage2 function.
+    assert abs(rad) <= 2 * np.pi
+    # The same rotation: differs by a whole number of turns.
+    turns = (np.deg2rad(angle) - rad) / (2 * np.pi)
+    assert_allclose(turns, np.round(turns), atol=1e-6)
+    # Normalization keeps the sign, except a whole turn becomes 0.
+    assert np.sign(rad) in (np.sign(angle), 0)
+
+
+def test_rotate_v1_migration():
+    import inspect
+
+    from skimage._migration import ski2_migration_decorator
+    from skimage.util import PendingSkimage2Change
+
+    assert rotate is not inspect.unwrap(rotate)
+    doc = ski2_migration_decorator.migration_docs['skimage.transform.rotate']
+    assert 'radians' in doc
+    assert 'np.deg2rad' in doc
+    regex = (
+        r"`skimage.transform.rotate` is deprecated in favor of\n"
+        r"`skimage2.transform.rotate`"
+    )
+    with pytest.warns(PendingSkimage2Change, match=regex) as record:
+        rotate(np.zeros((5, 5)), 90)
+    assert_stacklevel(record)
+
+
+@pytest.mark.skipif(
+    sys.flags.optimize >= 2, reason="docstrings unavailable with PYTHONOPTIMIZE=2"
+)
+def test_rotate_v1_docstring_in_degrees():
+    assert 'Rotation angle in degrees' in rotate.__doc__
+    assert 'radians' in ski2_rotate.__doc__
 
 
 def test_rescale():

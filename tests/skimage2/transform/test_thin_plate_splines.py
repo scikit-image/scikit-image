@@ -73,7 +73,7 @@ class TestThinPlateSplineTransform:
     )
     def test_rotate(self):
         image = ski2.data.astronaut()
-        desired = ski2.transform.rotate(image, angle=90)
+        desired = ski2.transform.rotate(image, angle=np.pi / 2)
         src = np.array([[0, 0], [0, 511], [511, 511], [511, 0]])
         dst = np.array([[511, 0], [0, 0], [0, 511], [511, 511]])
         tps = self.tform_class.from_estimate(src, dst)
