@@ -313,13 +313,19 @@ def unsupervised_wiener(
         gn_chain.append(
             rng.gamma(
                 image.size / 2,
-                2 / uft.image_quad_norm(data_spectrum - x_sample * trans_fct),
+                2
+                / uft.image_quad_norm(
+                    data_spectrum - x_sample * trans_fct, shape=image.shape
+                ),
             )
         )
 
         # sample of Eq. 31 p(gx | x^k, gn^k-1, y)
         gx_chain.append(
-            rng.gamma((image.size - 1) / 2, 2 / uft.image_quad_norm(x_sample * reg))
+            rng.gamma(
+                (image.size - 1) / 2,
+                2 / uft.image_quad_norm(x_sample * reg, shape=image.shape),
+            )
         )
 
         # current empirical average

@@ -83,7 +83,8 @@ def test_unsupervised_wiener(dtype, test_root_dir):
 
     rtol, atol = _get_rtol_atol(dtype)
     path = test_root_dir / 'restoration/camera_unsup.npy'
-    np.testing.assert_allclose(deconvolved, np.load(path), rtol=rtol, atol=atol)
+    # The reference was computed with a slightly different noise estimate
+    np.testing.assert_allclose(deconvolved, np.load(path), rtol=rtol, atol=5e-3)
 
     _, laplacian = uft.laplacian(2, data.shape)
     otf = uft.ir2tf(psf, data.shape, is_real=False)
@@ -182,3 +183,43 @@ def test_richardson_lucy_filtered(dtype_image, dtype_psf, test_root_dir):
 
     path = fetch('restoration/astronaut_rl.npy')
     np.testing.assert_allclose(deconvolved, np.load(path), rtol=1e-3, atol=atol)
+
+
+@pytest.mark.parametrize(
+    'shape',
+    [
+        (8, 8),
+        (8, 9),
+        (5, 8),  # half spectrum is square
+        (1, 1),
+        (2, 2),
+    ],
+)
+@pytest.mark.parametrize('transform', [uft.ufft2, uft.urfft2])
+def test_image_quad_norm(shape, transform):
+    """The norm in Fourier space equals the norm in direct space."""
+    image = np.random.default_rng(0).random((3, *shape))
+    norm = uft.image_quad_norm(transform(image), shape=shape)
+    np.testing.assert_allclose(norm, np.sum(image**2, axis=(-2, -1)))
+
+
+def test_image_quad_norm_wrong_shape():
+    with pytest.raises(ValueError, match='not a full or half spectrum'):
+        uft.image_quad_norm(np.ones((8, 6)), shape=(8, 8))
+
+
+@pytest.mark.parametrize('shape', [(64, 64), (64, 65), (65, 128)])
+@pytest.mark.parametrize('is_real', [True, False])
+def test_unsupervised_wiener_noise_precision(shape, is_real):
+    """The estimated noise precision is close to that of the added noise."""
+    rng = np.random.default_rng(0)
+    sigma = 0.05
+    psf = np.ones((5, 5)) / 25
+    image = ndi.convolve(test_img[: shape[0], : shape[1]], psf, mode='wrap')
+    image += rng.normal(scale=sigma, size=shape)
+
+    _, chains = restoration.unsupervised_wiener(image, psf, is_real=is_real, rng=0)
+    burnin = 15
+    np.testing.assert_allclose(
+        np.mean(chains['noise'][burnin:]), 1 / sigma**2, rtol=0.1
+    )
