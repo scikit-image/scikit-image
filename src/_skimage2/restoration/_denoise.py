@@ -371,8 +371,8 @@ def denoise_tv_bregman(
     out = np.zeros(shape_ext, image.dtype)
 
     if channel_axis is not None:
-        channel_out = np.zeros(shape_ext[:2] + (1,), dtype=out.dtype)
         for c in range(image.shape[-1]):
+            channel_out = np.zeros(shape_ext[:2] + (1,), dtype=out.dtype)
             # the algorithm below expects 3 dimensions to always be present.
             # slicing the array in this fashion preserves the channel dimension
             # for us
