@@ -860,7 +860,11 @@ class EllipseModel(_BaseModel):
 
     def _estimate(self, data, warn_only=True):
         # Original Implementation: Ben Hammel, Nick Sullivan-Molina
-        # another REFERENCE: [2] http://mathworld.wolfram.com/Ellipse.html
+        # Other references:
+        # [2] http://mathworld.wolfram.com/Ellipse.html
+        # [3] Fitzgibbon, A.; Pilu, M.; Fisher, R. B. "Direct least square fitting of
+        #     ellipses". IEEE Transactions on Pattern Analysis and Machine
+        #     Intelligence 21(5), 476-480, 1999. :DOI:`10.1109/34.765658`
         _check_data_dim(data, dim=2)
 
         if len(data) < 5:
@@ -899,46 +903,40 @@ class EllipseModel(_BaseModel):
         S2 = D1.T @ D2
         S3 = D2.T @ D2
 
-        # Constraint matrix [eqn. 18]
+        # Constraint matrix [eqn. 18] from [1]
         C1 = np.array([[0.0, 0.0, 2.0], [0.0, -1.0, 0.0], [2.0, 0.0, 0.0]])
 
         try:
-            # Reduced scatter matrix [eqn. 29]
+            # Reduced scatter matrix [eqn. 29] from [1]
             M = inv(C1) @ (S1 - S2 @ inv(S3) @ S2.T)
         except np.linalg.LinAlgError:  # LinAlgError: Singular matrix
             return 'Singular matrix from estimation'
 
-        # M*|a b c >=l|a b c >. Find eigenvalues and eigenvectors
-        # from this equation [eqn. 28]
+        # Find the eigenvalues and eigenvectors of M:  M @ a1 = lambda * a1, where
+        # a1 = (a, b, c) [eqn. 28] from [1].  These are coefficients of the conic
+        # a*x^2 + b*x*y + c*y^2 + d*x + f*y + g = 0.
         eig_vals, eig_vecs = np.linalg.eig(M)
 
+        # The best-fit ellipse has the largest eigenvalue (from Theorem 1 of [3]).
+        # The eigenvalues are real in exact arithmetic; `.real` drops any imaginary
+        # parts due to rounding.
         # https://github.com/scikit-image/scikit-image/issues/7013
-        if not (np.all(np.isreal(eig_vals)) and np.all(np.isreal(eig_vecs))):
-            raise ValueError(
-                "Uh oh! We expected real eigenvalues and -vectors. "
-                "We've had one report of this issue in the past, but couldn't reproduce it. "
-                "Please help us fix it by sharing your input data at\n\n"
-                "  https://github.com/scikit-image/scikit-image/issues/7013\n"
-            )
-        eig_vals = eig_vals.real
-        eig_vecs = eig_vecs.real
+        a1 = eig_vecs[:, np.argmax(eig_vals.real)].real
+        a, b, c = a1
 
-        # eigenvector must meet constraint 4ac - b^2 to be valid.
-        cond = 4 * np.multiply(eig_vecs[0, :], eig_vecs[2, :]) - np.power(
-            eig_vecs[1, :], 2
-        )
-        a1 = eig_vecs[:, (cond > 0)]
-        # seeks for empty matrix
-        if 0 in a1.shape or len(a1.ravel()) != 3:
+        # 4ac - b^2 is positive for an ellipse and zero for a parabola.  Rounding can
+        # give small positive values for points on a parabola, so use a threshold.
+        # `a1` has unit length, so the threshold only rejects ellipses with an axis
+        # ratio above about 1600.
+        if 4 * a * c - b**2 < 1e-6:
             return 'Eigenvector constraints not met'
-        a, b, c = a1.ravel()
 
-        # |d f g> = -S3^(-1)*S2^(T)*|a b c> [eqn. 24]
+        # a2 = (d, f, g) = -inv(S3) @ S2.T @ a1 [eqn. 24] from [1]
         a2 = -inv(S3) @ S2.T @ a1
         d, f, g = a2.ravel()
 
-        # eigenvectors are the coefficients of an ellipse in general form
-        # a*x^2 + 2*b*x*y + c*y^2 + 2*d*x + 2*f*y + g = 0 (eqn. 15) from [2]
+        # Halve b, d and f, to match the form that [2] uses for an ellipse:
+        # a*x^2 + 2*b*x*y + c*y^2 + 2*d*x + 2*f*y + g = 0 (eqn. 15)
         b /= 2.0
         d /= 2.0
         f /= 2.0
@@ -956,10 +954,9 @@ class EllipseModel(_BaseModel):
         height = np.sqrt(2 * numerator / denominator2)
 
         # angle of counterclockwise rotation of major-axis of ellipse
-        # to x-axis [eqn. 23] from [2].
-        phi = 0.5 * np.arctan((2.0 * b) / (a - c))
-        if a > c:
-            phi += 0.5 * np.pi
+        # to x-axis [eqn. 23] from [2].  Use `arctan2` to get the correct quadrant,
+        # including when a == c (axes at 45 degrees to the x-axis).
+        phi = 0.5 * np.arctan2(-2.0 * b, c - a)
 
         # stabilize parameters:
         # sometimes small fluctuations in data can cause
