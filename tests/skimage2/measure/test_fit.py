@@ -1,5 +1,6 @@
 import numpy as np
 import pytest
+from numpy.testing import assert_allclose
 
 from _skimage2._shared import testing
 from _skimage2._shared._warnings import expected_warnings
@@ -686,6 +687,74 @@ def test_ellipse_model_estimate_failers(data, msg):
             assert tf.estimate(data)
     assert_stacklevel(_warnings)
     assert len(_warnings) == 2
+
+
+def _ellipse_points(center, axis_lengths, theta, n_points):
+    """Points at evenly spaced parameter values on an exact ellipse."""
+    t = np.linspace(0, 2 * np.pi, n_points, endpoint=False)
+    return EllipseModel(center, axis_lengths, theta).predict_xy(t)
+
+
+@pytest.mark.parametrize('degrees', [45, 135])
+def test_ellipse_model_diagonal_angle(degrees):
+    # It is possible for the angle to be wrong by 90 degrees when the x**2 and
+    # y**2 coefficients of the fitted conic are exactly equal.  Rounding
+    # decides which ellipses give exact equality, so test many.
+    for a in range(12, 40):
+        for b in range(4, 10):
+            points = np.rint(_ellipse_points((0, 0), (a, b), np.pi / 4, 80))
+            # Rounding can lose the partner of a point on the other side of the major
+            # axis, y = x.  Add the mirror image to put it back.  The best fit is then at
+            # exactly 45 degrees, with equal x**2 and y**2 coefficients, apart from
+            # rounding in the fit.
+            points = np.unique(np.concatenate([points, points[:, ::-1]]), axis=0)
+            if degrees == 135:  # Same ellipse flipped in y
+                points = points * [1, -1]
+            model = EllipseModel.from_estimate(points)
+            assert model
+            assert_allclose(model.theta, np.deg2rad(degrees), atol=1e-6)
+
+
+@pytest.mark.parametrize('n_points', [8, 12, 20, 36, 60])
+def test_ellipse_model_evenly_spaced_points(n_points):
+    # Regression test for gh-7013.  For evenly spaced points, the two eigenvalues
+    # that do not belong to the ellipse are equal.  Rounding can make them a complex
+    # conjugate pair, but this must not affect the fit.  Whether it happens depends
+    # on the platform, so test many ellipses.
+    center, axis_lengths = (100, 100), (60, 30)
+    for degrees in range(180):
+        theta = np.deg2rad(degrees)
+        points = _ellipse_points(center, axis_lengths, theta, n_points)
+        model = EllipseModel.from_estimate(points)
+        assert model
+        assert_allclose(model.center, center)
+        assert_allclose(model.axis_lengths, axis_lengths)
+        if theta == 0 and model.theta > np.pi / 2:
+            # Rounding can give an angle near pi, which is the same axis as 0.
+            theta = np.pi
+        assert_allclose(model.theta, theta, atol=1e-7)
+
+
+@pytest.mark.parametrize('axis_ratio, is_ellipse', [(1000, True), (2500, False)])
+def test_ellipse_model_axis_ratio_limit(axis_ratio, is_ellipse):
+    # The fit rejects very long ellipses, because rounding can make points on a
+    # parabola look like one.  The limit is a ratio of 1600 to 2000, depending on
+    # the angle.
+    for degrees in range(180):
+        points = _ellipse_points((0, 0), (axis_ratio, 1), np.deg2rad(degrees), 20)
+        assert bool(EllipseModel.from_estimate(points)) == is_ellipse
+
+
+def test_ellipse_model_points_on_parabola():
+    # Also gh-7013.  There is no best ellipse for five points on a parabola, and
+    # two eigenvalues are near zero.  `from_estimate` can return a very long ellipse
+    # or a false `FailedEstimation`, but must not raise an error, because that stops
+    # `ransac`.
+    rng = np.random.default_rng(7013)
+    for _ in range(100):
+        x = rng.uniform(-1, 1, size=5)
+        model = EllipseModel.from_estimate(np.stack([x, x**2], axis=1))
+        assert isinstance(model, EllipseModel) or not model
 
 
 def test_ellipse_model_residuals():
