@@ -23,7 +23,7 @@ should not be used in production code, as it could change.
        Pattern Recognition, 26(4): 617-625
        :DOI:`10.1016/0031-3203(93)90115-D`
 .. [2] Li C.H. and Tam P.K.S. (1998) "An Iterative Algorithm for Minimum
-       Cross Entropy Thresholding" Pattern Recognition Letters, 18(8): 771-776
+       Cross Entropy Thresholding" Pattern Recognition Letters, 19(8): 771-776
        :DOI:`10.1016/S0167-8655(98)00057-9`
 """
 

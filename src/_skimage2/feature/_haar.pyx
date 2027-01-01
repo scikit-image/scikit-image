@@ -253,7 +253,7 @@ cpdef haar_like_feature_wrapper(
            detection." International journal of computer vision 57.2
            (2004): 137-154.
            https://www.merl.com/publications/docs/TR2004-043.pdf
-           :DOI:`10.1109/CVPR.2001.990517`
+           :DOI:`10.1023/B:VISI.0000013087.49260.fb`
 
     """
     cdef:

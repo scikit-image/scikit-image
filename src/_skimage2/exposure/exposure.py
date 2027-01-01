@@ -763,9 +763,11 @@ def adjust_sigmoid(image, cutoff=0.5, gain=10, inv=False):
 
     References
     ----------
-    .. [1] Gustav J. Braun, "Image Lightness Rescaling Using Sigmoidal Contrast
-           Enhancement Functions",
+    .. [1] Gustav J. Braun and Mark D. Fairchild, "Image Lightness
+           Rescaling Using Sigmoidal Contrast Enhancement Functions",
+           Journal of Electronic Imaging 8(4), pp. 380-393, 1999.
            http://markfairchild.org/PDFs/PAP07.pdf
+           :DOI:`10.1117/1.482706`
 
     """
     _assert_non_negative(image)

@@ -252,8 +252,8 @@ cdef inline void bicubic_interpolation(np_real_numeric* image,
     References
     ----------
     .. [1] R. Keys, (1981). "Cubic convolution interpolation for digital image
-           processing". IEEE Transactions on Signal Processing, Acoustics,
-           Speech, and Signal Processing 29 (6): 1153–1160.
+           processing". IEEE Transactions on Acoustics, Speech, and
+           Signal Processing 29 (6): 1153–1160.
 
     """
 

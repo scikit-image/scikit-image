@@ -27,7 +27,7 @@ cdef unsigned char point_in_polygon(np_floats[::1] xp, np_floats[::1] yp,
     References
     ----------
     .. [1] O'Rourke (1998), "Computational Geometry in C",
-           Second Edition, Cambridge Unversity Press, Chapter 7
+           Second Edition, Cambridge University Press, Chapter 7
     """
     cdef Py_ssize_t i
     cdef Py_ssize_t nr_verts = xp.shape[0]

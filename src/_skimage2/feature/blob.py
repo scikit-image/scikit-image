@@ -762,7 +762,7 @@ def blob_doh(
     ----------
     .. [1] https://en.wikipedia.org/wiki/Blob_detection#The_determinant_of_the_Hessian
     .. [2] Herbert Bay, Andreas Ess, Tinne Tuytelaars, Luc Van Gool,
-           "SURF: Speeded Up Robust Features"
+           "Speeded-Up Robust Features (SURF)"
            ftp://ftp.vision.ee.ethz.ch/publications/articles/eth_biwi_00517.pdf
 
     Examples

@@ -233,11 +233,11 @@ def manders_overlap_coeff(image0, image1, mask=None):
     .. [3] Bolte, S. and Cordelières, F.P. (2006), A guided tour into
            subcellular colocalization analysis in light microscopy. Journal of
            Microscopy, 224: 213-232.
-           https://doi.org/10.1111/j.1365-2818.2006.01
+           https://doi.org/10.1111/j.1365-2818.2006.01706.x
     .. [4] Adler J, Parmryd I. (2010), Quantifying colocalization by
            correlation: the Pearson correlation coefficient is
            superior to the Mander's overlap coefficient. Cytometry A.
-           Aug;77(8):733-42.https://doi.org/10.1002/cyto.a.20896
+           Aug;77(8):733-42. https://doi.org/10.1002/cyto.a.20896
     .. [5] Adler, J, Parmryd, I. Quantifying colocalization: The case for
            discarding the Manders overlap coefficient. Cytometry. 2021; 99:
            910– 920. https://doi.org/10.1002/cyto.a.24336

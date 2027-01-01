@@ -66,9 +66,9 @@ def graycomatrix(image, distances, angles, levels=None, symmetric=False, normed=
 
     References
     ----------
-    .. [1] M. Hall-Beyer, 2007. GLCM Texture: A Tutorial
+    .. [1] M. Hall-Beyer, 2017. GLCM Texture: A Tutorial
            https://prism.ucalgary.ca/handle/1880/51900
-           DOI:`10.11575/PRISM/33280`
+           :DOI:`10.11575/PRISM/33280`
     .. [2] R.M. Haralick, K. Shanmugam, and I. Dinstein, "Textural features for
            image classification", IEEE Transactions on Systems, Man, and
            Cybernetics, vol. SMC-3, no. 6, pp. 610-621, Nov. 1973.
@@ -227,10 +227,10 @@ def graycoprops(P, prop='contrast'):
 
     References
     ----------
-    .. [1] M. Hall-Beyer, 2007. GLCM Texture: A Tutorial v. 1.0 through 3.0.
+    .. [1] M. Hall-Beyer, 2017. GLCM Texture: A Tutorial v. 3.0.
            The GLCM Tutorial Home Page,
            https://prism.ucalgary.ca/handle/1880/51900
-           DOI:`10.11575/PRISM/33280`
+           :DOI:`10.11575/PRISM/33280`
 
     Examples
     --------

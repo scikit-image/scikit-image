@@ -98,7 +98,7 @@ def canny(
     References
     ----------
     .. [1] Canny, J., A Computational Approach To Edge Detection, IEEE Trans.
-           Pattern Analysis and Machine Intelligence, 8:679-714, 1986
+           Pattern Analysis and Machine Intelligence, 8:679-698, 1986
            :DOI:`10.1109/TPAMI.1986.4767851`
     .. [2] William Green's Canny tutorial
            https://en.wikipedia.org/wiki/Canny_edge_detector

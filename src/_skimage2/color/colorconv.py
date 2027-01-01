@@ -965,7 +965,7 @@ def rgb2gray(rgb, *, channel_axis=-1):
 
     References
     ----------
-    .. [1] http://poynton.ca/PDFs/ColorFAQ.pdf
+    .. [1] https://www.poynton.ca/pdf/ColourFAQ.pdf
 
     Examples
     --------

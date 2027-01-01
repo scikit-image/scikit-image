@@ -286,4 +286,5 @@ print(f'Recovered value for scaling difference: {shift_scale}')
 #
 # .. [2] Tzimiropoulos, Georgios, and Tania Stathaki. "Robust FFT-based
 #        scale-invariant image registration." In 4th SEAS DTC Technical
-#        Conference. 2009. :DOI:`10.1109/TPAMI.2010.107`
+#        Conference. 2009.
+#        https://www.semanticscholar.org/paper/5233e5c4b66055aeec0f4822d6b0184c0cb554e1

@@ -24,7 +24,7 @@ allowing you to work with n-dimensional images and to use not only balls, but
 other kernels as well. This way, you may directly filter RGB images or
 image stacks along any (or all) spatial dimensions.
 
-.. [1] Sternberg, Stanley R. "Biomedical image processing." Computer 1 (1983):
+.. [1] Sternberg, Stanley R. "Biomedical image processing." Computer 16.1 (1983):
     22-34. :DOI:`10.1109/MC.1983.1654163`
 
 

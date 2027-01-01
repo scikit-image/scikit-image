@@ -362,7 +362,7 @@ def hessian_matrix_det(image, sigma=1, approximate=True):
     References
     ----------
     .. [1] Herbert Bay, Andreas Ess, Tinne Tuytelaars, Luc Van Gool,
-           "SURF: Speeded Up Robust Features"
+           "Speeded-Up Robust Features (SURF)"
            ftp://ftp.vision.ee.ethz.ch/publications/articles/eth_biwi_00517.pdf
 
     Notes
@@ -1330,7 +1330,7 @@ def corner_orientations(image, corners, mask):
     References
     ----------
     .. [1] Ethan Rublee, Vincent Rabaud, Kurt Konolige and Gary Bradski
-          "ORB : An efficient alternative to SIFT and SURF"
+          "ORB : An efficient alternative to SIFT or SURF"
           http://www.vision.cs.chubu.ac.jp/CV-R/pdf/Rublee_iccv2011.pdf
     .. [2] Paul L. Rosin, "Measuring Corner Properties"
           http://users.cs.cf.ac.uk/Paul.Rosin/corner2.pdf

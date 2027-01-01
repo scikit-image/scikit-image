@@ -24,7 +24,7 @@ References
        :DOI:`10.1109/ICCV.1999.790410`
 
 .. [3] Ethan Rublee, Vincent Rabaud, Kurt Konolige and Gary Bradski
-       "ORB: An efficient alternative to SIFT and SURF"
+       "ORB: An efficient alternative to SIFT or SURF"
        http://www.gwylab.com/download/ORB_2012.pdf
 """
 

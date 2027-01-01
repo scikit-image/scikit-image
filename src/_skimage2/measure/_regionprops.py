@@ -1384,7 +1384,7 @@ def regionprops(
     .. [2] B. Jähne. Digital Image Processing. Springer-Verlag,
            Berlin-Heidelberg, 6. edition, 2005.
     .. [3] T. H. Reiss. Recognizing Planar Objects Using Invariant Image
-           Features, from Lecture notes in computer science, p. 676. Springer,
+           Features, from Lecture notes in computer science, vol. 676. Springer,
            Berlin, 1993.
     .. [4] https://en.wikipedia.org/wiki/Image_moment
     .. [5] W. Pabst, E. Gregorová. Characterization of particles and particle

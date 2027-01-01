@@ -222,7 +222,7 @@ def threshold_local(
 
     References
     ----------
-    .. [1] Gonzalez, R. C. and Wood, R. E. "Digital Image Processing
+    .. [1] Gonzalez, R. C. and Woods, R. E. "Digital Image Processing
            (2nd Edition)." Prentice-Hall Inc., 2002: 600--612.
            ISBN: 0-201-18075-8
 
@@ -621,7 +621,7 @@ def _cross_entropy(image, threshold, bins=_DEFAULT_ENTROPY_BINS):
            Pattern Recognition, 26(4): 617-625
            :DOI:`10.1016/0031-3203(93)90115-D`
     .. [2] Li C.H. and Tam P.K.S. (1998) "An Iterative Algorithm for Minimum
-           Cross Entropy Thresholding" Pattern Recognition Letters, 18(8): 771-776
+           Cross Entropy Thresholding" Pattern Recognition Letters, 19(8): 771-776
            :DOI:`10.1016/S0167-8655(98)00057-9`
     """
     histogram, bin_edges = np.histogram(image, bins=bins, density=True)
@@ -674,7 +674,7 @@ def threshold_li(image, *, tolerance=None, initial_guess=None, iter_callback=Non
            Pattern Recognition, 26(4): 617-625
            :DOI:`10.1016/0031-3203(93)90115-D`
     .. [2] Li C.H. and Tam P.K.S. (1998) "An Iterative Algorithm for Minimum
-           Cross Entropy Thresholding" Pattern Recognition Letters, 18(8): 771-776
+           Cross Entropy Thresholding" Pattern Recognition Letters, 19(8): 771-776
            :DOI:`10.1016/S0167-8655(98)00057-9`
     .. [3] Sezgin M. and Sankur B. (2004) "Survey over Image Thresholding
            Techniques and Quantitative Performance Evaluation" Journal of
@@ -1107,8 +1107,8 @@ def threshold_niblack(image, window_size=15, k=0.2):
     ----------
     .. [1] W. Niblack, An introduction to Digital Image Processing,
            Prentice-Hall, 1986.
-    .. [2] D. Bradley and G. Roth, "Adaptive thresholding using Integral
-           Image", Journal of Graphics Tools 12(2), pp. 13-21, 2007.
+    .. [2] D. Bradley and G. Roth, "Adaptive thresholding using the
+           Integral Image", Journal of Graphics Tools 12(2), pp. 13-21, 2007.
            :DOI:`10.1080/2151237X.2007.10129236`
 
     Examples

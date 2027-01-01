@@ -18,7 +18,7 @@ outside the object.
 
 References
 ----------
-.. [1] Linton C. Freeman: Centrality in networks: I.
+.. [1] Linton C. Freeman: Centrality in social networks:
        Conceptual clarification. Social Networks 1:215-239, 1979.
        :DOI:`10.1016/0378-8733(78)90021-7`
 """
