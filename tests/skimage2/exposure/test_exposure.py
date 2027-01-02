@@ -1349,6 +1349,22 @@ def test_is_low_contrast_boolean():
     assert not exposure.is_low_contrast(image)
 
 
+def test_is_low_contrast_unsigned_rgb():
+    gray = np.zeros((10, 10), dtype=np.uint8)
+    gray[:, 5:] = 15
+    rgb = np.repeat(gray[..., np.newaxis], 3, axis=-1)
+    rgba = np.concatenate([rgb, np.full_like(gray, 255)[..., np.newaxis]], axis=-1)
+    kwargs = {'lower_percentile': 0, 'upper_percentile': 100}
+    assert not exposure.is_low_contrast(gray, **kwargs)
+    assert not exposure.is_low_contrast(rgb, **kwargs)
+    assert not exposure.is_low_contrast(rgba, **kwargs)
+
+
+def test_is_low_contrast_negative_float():
+    image = np.array([-0.055, 0.035])
+    assert exposure.is_low_contrast(image, lower_percentile=0, upper_percentile=100)
+
+
 # Test negative input
 #####################
 

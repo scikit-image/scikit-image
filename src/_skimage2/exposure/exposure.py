@@ -835,6 +835,7 @@ def is_low_contrast(
     if image.dtype == bool:
         return not ((image.max() == 1) and (image.min() == 0))
 
+    was_unsigned = image.dtype.kind == 'u'
     if image.ndim == 3:
         from ..color import rgb2gray, rgba2rgb  # avoid circular import
 
@@ -843,7 +844,8 @@ def is_low_contrast(
         if image.shape[2] == 3:
             image = rgb2gray(image)
 
-    dlimits = dtype_limits(image, clip_negative=False)
+    clip_negative = was_unsigned and image.dtype.kind == 'f'
+    dlimits = dtype_limits(image, clip_negative=clip_negative)
     limits = np.percentile(image, [lower_percentile, upper_percentile])
     ratio = (limits[1] - limits[0]) / (dlimits[1] - dlimits[0])
 
