@@ -260,6 +260,20 @@ def slic(
             "the image is grayscale"
         )
 
+    if (
+        channel_axis is not None
+        and image.ndim >= 3
+        and image.shape[channel_axis] not in (3, 4)
+    ):
+        warn(
+            f"channel_axis={channel_axis} points to an axis of length "
+            f"{image.shape[channel_axis]}, which does not look like an RGB or "
+            "RGBA channel axis. If this is a multichannel image with another "
+            "number of channels, ignore this warning; otherwise pass "
+            "channel_axis=None.",
+            stacklevel=2,
+        )
+
     image = img_as_float(image)
     float_dtype = utils._supported_float_type(image.dtype)
     # copy=True so subsequent in-place operations do not modify the

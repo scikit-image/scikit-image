@@ -634,3 +634,14 @@ def test_raises_ValueError_if_input_has_inf(inf):
 
     mask = np.isfinite(img)
     slic(img, mask=mask, channel_axis=None)
+
+
+def test_channel_axis_warns_when_axis_is_not_rgb_or_rgba():
+    # A volumetric image with the default channel_axis=-1 used to be silently
+    # treated as a 2D multichannel image (gh-8072).
+    rng = np.random.RandomState(0)
+    img = rng.random_sample((6, 8, 10))
+    with pytest.warns(UserWarning, match="channel_axis"):
+        slic(img, n_segments=2, channel_axis=-1)
+    segments = slic(img, n_segments=2, channel_axis=None)
+    assert_equal(segments.shape, img.shape)
