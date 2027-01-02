@@ -35,7 +35,7 @@ def active_contour(
         Input image.
     snake : ndarray of shape (K, 2)
         Initial snake coordinates. For periodic boundary conditions, endpoints
-        must not be duplicated.
+        should not be duplicated.
     alpha : float, optional
         Snake length shape parameter. Higher values makes snake contract
         faster.
