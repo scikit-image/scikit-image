@@ -138,7 +138,7 @@ def hog(
            https://lear.inrialpes.fr/people/triggs/pubs/Dalal-cvpr05.pdf,
            :DOI:`10.1109/CVPR.2005.177`
 
-    .. [3] Lowe, D.G., Distinctive image features from scale-invatiant
+    .. [3] Lowe, D.G., Distinctive image features from scale-invariant
            keypoints, International Journal of Computer Vision (2004) 60: 91,
            http://www.cs.ubc.ca/~lowe/papers/ijcv04.pdf,
            :DOI:`10.1023/B:VISI.0000029664.99615.94`

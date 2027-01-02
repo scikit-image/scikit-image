@@ -81,7 +81,7 @@ def label(label_image, background=None, return_num=False, connectivity=None):
     .. [1] Christophe Fiorio and Jens Gustedt, "Two linear time Union-Find
            strategies for image processing", Theoretical Computer Science
            154 (1996), pp. 165-181.
-    .. [2] Kensheng Wu, Ekow Otoo and Arie Shoshani, "Optimizing connected
+    .. [2] Kesheng Wu, Ekow Otoo and Arie Shoshani, "Optimizing connected
            component labeling algorithms", Paper LBNL-56864, 2005,
            Lawrence Berkeley National Laboratory (University of California),
            http://repositories.cdlib.org/lbnl/LBNL-56864

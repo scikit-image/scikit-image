@@ -386,7 +386,7 @@ def hessian(
 
     References
     ----------
-    .. [1] Ng, C. C., Yap, M. H., Costen, N., & Li, B. (2014,). Automatic
+    .. [1] Ng, C. C., Yap, M. H., Costen, N., & Li, B. (2014). Automatic
         wrinkle detection using hybrid Hessian filter. In Asian Conference on
         Computer Vision (pp. 609-622). Springer International Publishing.
         :DOI:`10.1007/978-3-319-16811-1_40`

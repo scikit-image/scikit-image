@@ -128,7 +128,7 @@ def marching_cubes(
            :DOI:`10.1080/10867651.2003.10487582`
     .. [2] Lorensen, William and Harvey E. Cline. Marching Cubes: A High
            Resolution 3D Surface Construction Algorithm. Computer Graphics
-           (SIGGRAPH 87 Proceedings) 21(4) July 1987, p. 163-170).
+           (SIGGRAPH 87 Proceedings) 21(4) July 1987, p. 163-169.
            :DOI:`10.1145/37401.37422`
     """
     use_classic = False

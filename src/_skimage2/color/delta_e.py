@@ -189,10 +189,11 @@ def deltaE_ciede2000(lab1, lab2, kL=1, kC=1, kH=1, *, channel_axis=-1):
     ----------
     .. [1] https://en.wikipedia.org/wiki/Color_difference
     .. [2] http://www.ece.rochester.edu/~gsharma/ciede2000/ciede2000noteCRNA.pdf
-           :DOI:`10.1364/AO.33.008069`
+           :DOI:`10.1002/col.20070`
     .. [3] M. Melgosa, J. Quesada, and E. Hita, "Uniformity of some recent
            color metrics tested with an accurate color-difference tolerance
            dataset," Appl. Opt. 33, 8069-8077 (1994).
+           :DOI:`10.1364/AO.33.008069`
     """
     lab1, lab2 = _float_inputs(lab1, lab2, allow_float32=True)
 

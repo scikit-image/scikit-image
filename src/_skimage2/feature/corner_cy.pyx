@@ -214,7 +214,7 @@ def _corner_orientations(const np_floats[:, ::1] image, const Py_ssize_t[:, :] c
     References
     ----------
     .. [1] Ethan Rublee, Vincent Rabaud, Kurt Konolige and Gary Bradski
-          "ORB : An efficient alternative to SIFT and SURF"
+          "ORB : An efficient alternative to SIFT or SURF"
           http://www.vision.cs.chubu.ac.jp/CV-R/pdf/Rublee_iccv2011.pdf
     .. [2] Paul L. Rosin, "Measuring Corner Properties"
           http://users.cs.cf.ac.uk/Paul.Rosin/corner2.pdf

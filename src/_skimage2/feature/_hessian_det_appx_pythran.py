@@ -89,7 +89,7 @@ def _hessian_matrix_det(img, sigma):
     References
     ----------
     .. [1] Herbert Bay, Andreas Ess, Tinne Tuytelaars, Luc Van Gool,
-           "SURF: Speeded Up Robust Features"
+           "Speeded-Up Robust Features (SURF)"
            ftp://ftp.vision.ee.ethz.ch/publications/articles/eth_biwi_00517.pdf
 
     Notes

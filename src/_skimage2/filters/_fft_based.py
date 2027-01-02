@@ -144,7 +144,8 @@ def butterworth(
     .. [2] Birchfield, Stan. Image Processing and Analysis. 2018. Cengage
            Learning.
     .. [3] Butterworth, Stephen. "On the theory of filter amplifiers."
-           Wireless Engineer 7.6 (1930): 536-541.
+           Experimental Wireless and the Wireless Engineer 7.85 (Oct. 1930):
+           536-541.
     .. [4] https://en.wikipedia.org/wiki/Butterworth_filter
 
     """

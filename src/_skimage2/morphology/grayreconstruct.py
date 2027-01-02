@@ -106,8 +106,9 @@ def reconstruction(seed, mask, method='dilation', footprint=None, offset=None):
 
     References
     ----------
-    .. [1] Robinson, "Efficient morphological reconstruction: a downhill
-           filter", Pattern Recognition Letters 25 (2004) 1759-1767.
+    .. [1] Robinson, K. and Whelan, P. F., "Efficient morphological
+           reconstruction: a downhill filter", Pattern Recognition Letters
+           25 (2004) 1759-1767.
     .. [2] Vincent, L., "Morphological Grayscale Reconstruction in Image
            Analysis: Applications and Efficient Algorithms", IEEE Transactions
            on Image Processing (1993)

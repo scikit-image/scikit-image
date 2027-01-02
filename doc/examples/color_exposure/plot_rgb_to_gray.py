@@ -16,7 +16,7 @@ perception of red, green and blue than equal weights. [1]_
 
 References
 ----------
-.. [1] http://poynton.ca/PDFs/ColorFAQ.pdf
+.. [1] https://www.poynton.ca/pdf/ColourFAQ.pdf
 
 """
 

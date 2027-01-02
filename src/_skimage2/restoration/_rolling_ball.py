@@ -79,7 +79,7 @@ def rolling_ball(
 
     References
     ----------
-    .. [1] Sternberg, Stanley R. "Biomedical image processing." Computer 1
+    .. [1] Sternberg, Stanley R. "Biomedical image processing." Computer 16.1
            (1983): 22-34. :DOI:`10.1109/MC.1983.1654163`
     .. [2] https://github.com/scikit-image/scikit-image/issues/5193
     .. [3] https://github.com/scikit-image/scikit-image/issues/7423

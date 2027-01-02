@@ -183,7 +183,7 @@ def moments(image, order=3, *, spacing=None):
     .. [2] B. Jähne. Digital Image Processing. Springer-Verlag,
            Berlin-Heidelberg, 6. edition, 2005.
     .. [3] T. H. Reiss. Recognizing Planar Objects Using Invariant Image
-           Features, from Lecture notes in computer science, p. 676. Springer,
+           Features, from Lecture notes in computer science, vol. 676. Springer,
            Berlin, 1993.
     .. [4] https://en.wikipedia.org/wiki/Image_moment
 
@@ -232,7 +232,7 @@ def moments_central(image, center=None, order=3, *, spacing=None, **kwargs):
     .. [2] B. Jähne. Digital Image Processing. Springer-Verlag,
            Berlin-Heidelberg, 6. edition, 2005.
     .. [3] T. H. Reiss. Recognizing Planar Objects Using Invariant Image
-           Features, from Lecture notes in computer science, p. 676. Springer,
+           Features, from Lecture notes in computer science, vol. 676. Springer,
            Berlin, 1993.
     .. [4] https://en.wikipedia.org/wiki/Image_moment
 
@@ -307,7 +307,7 @@ def moments_normalized(mu, order=3, spacing=None):
     .. [2] B. Jähne. Digital Image Processing. Springer-Verlag,
            Berlin-Heidelberg, 6. edition, 2005.
     .. [3] T. H. Reiss. Recognizing Planar Objects Using Invariant Image
-           Features, from Lecture notes in computer science, p. 676. Springer,
+           Features, from Lecture notes in computer science, vol. 676. Springer,
            Berlin, 1993.
     .. [4] https://en.wikipedia.org/wiki/Image_moment
 
@@ -367,7 +367,7 @@ def moments_hu(nu):
     .. [3] B. Jähne. Digital Image Processing. Springer-Verlag,
            Berlin-Heidelberg, 6. edition, 2005.
     .. [4] T. H. Reiss. Recognizing Planar Objects Using Invariant Image
-           Features, from Lecture notes in computer science, p. 676. Springer,
+           Features, from Lecture notes in computer science, vol. 676. Springer,
            Berlin, 1993.
     .. [5] https://en.wikipedia.org/wiki/Image_moment
 

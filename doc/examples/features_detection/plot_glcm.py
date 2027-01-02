@@ -24,9 +24,9 @@ regression, to label image patches from new images.
 
 References
 ----------
-.. [1] Haralick, RM.; Shanmugam, K.,
+.. [1] Haralick, RM.; Shanmugam, K.; Dinstein, I.,
        "Textural features for image classification"
-       IEEE Transactions on systems, man, and cybernetics 6 (1973): 610-621.
+       IEEE Transactions on systems, man, and cybernetics SMC-3.6 (1973): 610-621.
        :DOI:`10.1109/TSMC.1973.4309314`
 """
 

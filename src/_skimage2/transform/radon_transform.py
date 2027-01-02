@@ -46,7 +46,7 @@ def radon(image, theta=None, circle=True, *, preserve_range=False):
     ----------
     .. [1] AC Kak, M Slaney, "Principles of Computerized Tomographic
            Imaging", IEEE Press 1988.
-    .. [2] B.R. Ramesh, N. Srinivasa, K. Rajgopal, "An Algorithm for Computing
+    .. [2] G.R. Ramesh, N. Srinivasa, K. Rajgopal, "An Algorithm for Computing
            the Discrete Radon Transform With Some Applications", Proceedings of
            the Fourth IEEE Region 10 International Conference, TENCON '89, 1989
 
@@ -241,7 +241,7 @@ def iradon(
     ----------
     .. [1] AC Kak, M Slaney, "Principles of Computerized Tomographic
            Imaging", IEEE Press 1988.
-    .. [2] B.R. Ramesh, N. Srinivasa, K. Rajgopal, "An Algorithm for Computing
+    .. [2] G.R. Ramesh, N. Srinivasa, K. Rajgopal, "An Algorithm for Computing
            the Discrete Radon Transform With Some Applications", Proceedings of
            the Fourth IEEE Region 10 International Conference, TENCON '89, 1989
 
