@@ -40,7 +40,7 @@ ctypedef fused np_real_numeric_out:
     np_real_numeric
 
 cdef inline void nearest_neighbor_interpolation(
-        np_real_numeric* image, Py_ssize_t rows, Py_ssize_t cols,
+        const np_real_numeric* image, Py_ssize_t rows, Py_ssize_t cols,
         np_floats r, np_floats c, char mode, np_real_numeric cval,
         np_real_numeric_out* out) noexcept nogil:
     """Nearest neighbor interpolation at a given position in the image.
@@ -70,7 +70,7 @@ cdef inline void nearest_neighbor_interpolation(
 
 
 cdef inline void bilinear_interpolation(
-        np_real_numeric* image, Py_ssize_t rows, Py_ssize_t cols,
+        const np_real_numeric* image, Py_ssize_t rows, Py_ssize_t cols,
         np_floats r, np_floats c, char mode, np_real_numeric cval,
         np_real_numeric_out* out) noexcept nogil:
     """Bilinear interpolation at a given position in the image.
@@ -141,7 +141,7 @@ cdef inline np_floats quadratic_interpolation(np_floats x,
 
 
 cdef inline void biquadratic_interpolation(
-        np_real_numeric* image, Py_ssize_t rows, Py_ssize_t cols,
+        const np_real_numeric* image, Py_ssize_t rows, Py_ssize_t cols,
         np_floats r, np_floats c, char mode, np_real_numeric cval,
         np_real_numeric_out* out) noexcept nogil:
     """WARNING: Do not use, not implemented correctly.
@@ -221,7 +221,7 @@ cdef inline np_floats cubic_interpolation(np_floats x, np_real_numeric[4] f) noe
     )
 
 
-cdef inline void bicubic_interpolation(np_real_numeric* image,
+cdef inline void bicubic_interpolation(const np_real_numeric* image,
                                        Py_ssize_t rows, Py_ssize_t cols,
                                        np_floats r, np_floats c, char mode,
                                        np_real_numeric cval,
@@ -279,7 +279,7 @@ cdef inline void bicubic_interpolation(np_real_numeric* image,
 
     out[0] = <np_real_numeric_out>cubic_interpolation(xr, fr)
 
-cdef inline np_real_numeric get_pixel2d(np_real_numeric* image,
+cdef inline np_real_numeric get_pixel2d(const np_real_numeric* image,
                                         Py_ssize_t rows, Py_ssize_t cols,
                                         long r, long c, char mode,
                                         np_real_numeric cval) noexcept nogil:
@@ -314,7 +314,7 @@ cdef inline np_real_numeric get_pixel2d(np_real_numeric* image,
                                        coord_map(cols, c, mode)])
 
 
-cdef inline np_real_numeric get_pixel3d(np_real_numeric* image,
+cdef inline np_real_numeric get_pixel3d(const np_real_numeric* image,
                                         Py_ssize_t rows, Py_ssize_t cols,
                                         Py_ssize_t dims, Py_ssize_t r,
                                         Py_ssize_t c, Py_ssize_t d, char mode,
